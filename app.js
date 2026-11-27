@@ -5,7 +5,7 @@ const STABLE=new Set(["USDT","USDC","BUSD","FDUSD","TUSD","USDP","DAI","USDE","U
 let db, markets=[], running=false, stop=false, sourceImage=null, png=null;
 const state={gaps:[],history:[],opportunities:[]};
 const say=s=>{const t=$("toast");t.textContent=s;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2500)};
-function openDB(){return new Promise((ok,no)=>{let r=indexedDB.open("gap-radar-pro-v1",2);r.onupgradeneeded=()=>{let s=r.transaction.objectStoreNames.contains("records")?r.transaction.objectStore("records"):r.result.createObjectStore("records",{keyPath:"key"});let q=s.openCursor();q.onsuccess=()=>{let cur=q.result;if(cur){if(cur.key==="gaps"||String(cur.key).startsWith("cursor:"))cur.delete();cur.continue()}else s.put({key:"schemaVersion",value:2})}};r.onsuccess=()=>{db=r.result;ok()};r.onerror=()=>no(r.error)})}
+function openDB(){return new Promise((ok,no)=>{let r=indexedDB.open("gap-radar-pro-v1",3);r.onupgradeneeded=()=>{let s=r.transaction.objectStoreNames.contains("records")?r.transaction.objectStore("records"):r.result.createObjectStore("records",{keyPath:"key"});let q=s.openCursor();q.onsuccess=()=>{let cur=q.result;if(cur){if(["gaps"].includes(cur.key)||["cursor:","previous:","backfillDone:","recent:"].some(p=>String(cur.key).startsWith(p)))cur.delete();cur.continue()}else s.put({key:"schemaVersion",value:3})}};r.onsuccess=()=>{db=r.result;ok()};r.onerror=()=>no(r.error)})}
 function get(k){return new Promise(ok=>{let r=db.transaction("records").objectStore("records").get(k);r.onsuccess=()=>ok(r.result&&r.result.value)})}
 function put(k,v){return new Promise((ok,no)=>{let t=db.transaction("records","readwrite");t.objectStore("records").put({key:k,value:v});t.oncomplete=ok;t.onerror=()=>no(t.error)})}
 const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
@@ -24,7 +24,7 @@ async function scan(){
  try{
   await loadMarkets();
   const work=markets.flatMap((m,i)=>(i<20?TF_TOP20:TF_REST).map(tf=>({symbol:m.symbol,tf,rank:i+1})));
-  const recentNeeded=work.some(w=>!getRecentMarker(w.symbol,w.tf));
+  const recentFlags=await Promise.all(work.map(w=>getRecentMarker(w.symbol,w.tf)));\n  const recentNeeded=recentFlags.some(x=>!x);
   let completed=0,added=0,errors=0;
   const saveGap=(g)=>{const old=state.gaps.find(x=>x.id===g.id);if(!old){state.gaps.push(g);added++}else Object.assign(old,g)};
   if(recentNeeded){
