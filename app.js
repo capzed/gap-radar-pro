@@ -57,9 +57,12 @@ async function scan(){
        if(cursor===undefined||cursor===null)cursor=0;
        const page=await fetchKlinePage(m.symbol,stage.tf,cursor);
        if(page.length){
-        for(const g of detect(m.symbol,stage.tf,page))saveGap(g);
-        if(stage.tf==="1m")applyCandlePage(m.symbol,page);
+        const previous=await get("previous:"+m.symbol+":"+stage.tf);
+        const candles=previous?[previous,...page]:page;
+        for(const g of detect(m.symbol,stage.tf,candles))saveGap(g);
+        if(["5m","3m","1m"].includes(stage.tf))applyCandlePage(m.symbol,page);
         const last=page[page.length-1];
+        await put("previous:"+m.symbol+":"+stage.tf,last);
         await put("cursor:"+m.symbol+":"+stage.tf,+last[0]+1);
         if(page.length<1500)await put(key,true);
        }else await put(key,true);
@@ -97,7 +100,7 @@ async function scan(){
       const page=await fetchKlinePage(w.symbol,w.tf,start);
       if(page.length){
        for(const g of detect(w.symbol,w.tf,page))saveGap(g);
-       if(w.tf==="1m")applyCandlePage(w.symbol,page);
+       if(["5m","3m","1m"].includes(w.tf))applyCandlePage(w.symbol,page);
       }
       await put("dailyCheckpoint:"+w.symbol+":"+w.tf,Date.now());
      }catch(e){errors++;console.warn("Daily update",w,e)}
