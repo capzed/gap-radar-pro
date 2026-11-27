@@ -30,3 +30,6 @@ Open the published HTTPS URL in Chrome, open the browser menu, and choose Instal
 - The generated image is a clean level-map template, not a pixel-perfect copy of a TradingView screenshot and does not draw real market candles.
 - OCR may misread labels and prices. Manual verification is required.
 - No order placement or automatic trading is performed.
+
+
+<!-- GitHub Pages rebuild trigger: 2026-11-27 -->
