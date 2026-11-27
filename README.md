@@ -14,8 +14,9 @@ Open the published HTTPS URL in Chrome, open the browser menu, and choose Instal
 
 ## V1.0 features
 - Top 50 USDT-margined perpetual futures by 24h quote volume; excludes stablecoin base assets.
-- Progressive scan across 13 timeframes, with 500 recent candles per market/timeframe.
-- Strict opening gap: current candle opens above the previous candle high or below its low.
+- Top 20 pairs: 1m, 1w, 1d, 4h, 1h, 30m, 15m, 5m, 3m. Remaining 30 pairs: same list without 3m.
+- Historical scan paginates Binance Futures klines in batches of up to 1,500, moving from the earliest available candle to the latest. There is no fixed 500-candle cap.
+- Strict opening level: current candle opens above the previous candle high or below its low.
 - IndexedDB local archive; active/partial/filled status is refreshed when a pair/timeframe is scanned again.
 - Heuristic technical and proximity scores; these are not calibrated probabilities.
 - Setup Studio with optional Tesseract OCR; verify all extracted fields manually.
@@ -23,7 +24,7 @@ Open the published HTTPS URL in Chrome, open the browser menu, and choose Instal
 - PNG export at 1536 × 933, local history, and JSON gap export.
 
 ## Important limitations
-- The scan is bounded to the most recent 500 candles on each first pass; it does not backfill full exchange history.
+- Full-history backfill can require a very large number of API requests, especially on 1m. Keep the app open; Android may suspend the browser, network interruptions and Binance rate limits can pause a scan. Run SIGNAL again to continue building the local archive.
 - Browser scans run while the app is open. Android may suspend background activity.
 - Binance public API availability, CORS, rate limits, and regional network access can affect scanning.
 - The technical model is a simple heuristic. It does not implement full ICT/SMC order blocks, market structure, delta, or volume profile.
