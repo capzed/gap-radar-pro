@@ -3,7 +3,7 @@
 const TF=["1M","1w","1d","4h","1h","15m","5m","3m","1m"], API="https://fapi.binance.com", $=id=>document.getElementById(id);
 const STAGES=[{tf:"1M",count:50},{tf:"1w",count:50},{tf:"1d",count:50},{tf:"4h",count:50},{tf:"1h",count:50},{tf:"15m",count:50},{tf:"5m",count:50},{tf:"3m",count:20},{tf:"1m",count:20}];
 const STABLE=new Set(["USDT","USDC","BUSD","FDUSD","TUSD","USDP","DAI","USDE","UST","USTC","USDS","EUR","TRY","BRL","GBP","AUD"]);
-let db, dbReady, markets=[], running=false, stop=false, sourceImage=null, png=null;
+let db, dbReady, markets=[], running=false, stop=false, sourceImage=null, png=null, apiQueue=Promise.resolve(), lastApiStart=0;
 const state={gaps:[],history:[],opportunities:[]};
 const say=s=>{const t=$("toast");t.textContent=s;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2500)};
 function openDB(){return new Promise((ok,no)=>{let settled=false;const timer=setTimeout(()=>{if(!settled){settled=true;no(Error("LOCAL DATABASE TIMEOUT — close other GAP RADAR tabs, then reload"))}},12000);let r=indexedDB.open("gap-radar-pro-v1",4);r.onupgradeneeded=e=>{let tx=e.target.transaction;let s=r.result.objectStoreNames.contains("records")?tx.objectStore("records"):r.result.createObjectStore("records",{keyPath:"key"});let q=s.openCursor();q.onsuccess=()=>{let cur=q.result;if(cur){if(["gaps"].includes(cur.key)||["cursor:","previous:","backfillDone:","recent:","sync:","dailyCheckpoint:"].some(p=>String(cur.key).startsWith(p)))cur.delete();cur.continue()}else s.put({key:"schemaVersion",value:4})};q.onerror=()=>{try{tx.abort()}catch(_){}}};r.onblocked=()=>{if(!settled){settled=true;clearTimeout(timer);no(Error("DATABASE BLOCKED — close every old GAP RADAR tab and reload"))}};r.onsuccess=()=>{if(settled){r.result.close();return}settled=true;clearTimeout(timer);db=r.result;db.onversionchange=()=>db.close();ok()};r.onerror=()=>{if(!settled){settled=true;clearTimeout(timer);no(r.error||Error("IndexedDB open failed"))}}})}
@@ -14,20 +14,43 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 async function api(url){
  const path=url.replace("https://fapi.binance.com","");
  const hosts=["https://fapi.binance.com","https://fapi1.binance.com","https://fapi2.binance.com","https://fapi3.binance.com"];
- const requests=hosts.map(host=>new Promise((resolve,reject)=>{
-  const controller=new AbortController();
-  const timer=setTimeout(()=>{controller.abort();reject(Error(host+" timeout after 9s"))},9000);
-  fetch(host+path,{signal:controller.signal,cache:"no-store"})
-   .then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()})
-   .then(data=>{clearTimeout(timer);resolve(data)})
-   .catch(e=>{clearTimeout(timer);reject(e)});
- }));
- try{return await Promise.any(requests)}
- catch(e){
-  const reasons=e.errors||[];
-  const statuses=reasons.map(x=>x.message).join(" | ");
-  throw Error("BINANCE CONNECTION FAILED — "+(statuses||"All 4 endpoints timed out. Check your network or ISP restrictions."));
- }
+ const run=async()=>{
+  let networkErrors=[];
+  for(const host of hosts){
+   for(let attempt=0;attempt<4;attempt++){
+    const wait=Math.max(0,500-(Date.now()-lastApiStart));
+    if(wait)await new Promise(r=>setTimeout(r,wait));
+    lastApiStart=Date.now();
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),10000);
+    try{
+     const response=await fetch(host+path,{signal:controller.signal,cache:"no-store"});
+     clearTimeout(timer);
+     if(response.status===429||response.status===418){
+      const retryAfter=Number(response.headers.get("Retry-After"))*1000;
+      const backoff=Math.min(30000,Math.max(retryAfter||0,2000*Math.pow(2,attempt)));
+      $("progressTitle").textContent="BINANCE RATE LIMIT · WAITING";
+      $("progressDetail").textContent="HTTP "+response.status+" · automatic cooldown "+Math.ceil(backoff/1000)+"s · request queue protected";
+      await new Promise(r=>setTimeout(r,backoff));
+      if(attempt===3)throw Error("BINANCE RATE LIMIT — HTTP "+response.status+" after 4 attempts. Wait a minute, then retry.");
+      continue;
+     }
+     if(!response.ok)throw Error("HTTP "+response.status);
+     return await response.json();
+    }catch(e){
+     clearTimeout(timer);
+     if(String(e.message).includes("BINANCE RATE LIMIT"))throw e;
+     if(String(e.message).startsWith("HTTP "))throw e;
+     networkErrors.push(host+" "+(e.name==="AbortError"?"timeout":e.message));
+     break;
+    }
+   }
+  }
+  throw Error("BINANCE CONNECTION FAILED — "+networkErrors.join(" | "));
+ };
+ const task=apiQueue.then(run,run);
+ apiQueue=task.catch(()=>{});
+ return task;
 }
 async function loadMarkets(){$("marketStat").textContent="…";$("progressTitle").textContent="CONNECTING TO BINANCE";$("progressDetail").textContent="Step 1/2 · Loading exchange contracts and 24h volumes";$("progressWrap").classList.remove("hidden");const task=Promise.all([api(API+"/fapi/v1/exchangeInfo"),api(API+"/fapi/v1/ticker/24hr")]);let a=await Promise.race([task,new Promise((_,reject)=>setTimeout(()=>reject(Error("BINANCE MARKET LOAD TIMEOUT — API access may be blocked by your network")) ,22000))]);if(!Array.isArray(a[0].symbols)||!Array.isArray(a[1]))throw Error("Unexpected Binance market response");let tv=new Map(a[1].map(x=>[x.symbol,+x.quoteVolume]));markets=a[0].symbols.filter(s=>s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&s.status==="TRADING"&&!STABLE.has(s.baseAsset)).map(s=>({symbol:s.symbol,volume:tv.get(s.symbol)||0})).sort((x,y)=>y.volume-x.volume).slice(0,50);$("marketStat").textContent=markets.length;if(!markets.length)throw Error("Binance returned no USDT perpetual markets")}
 function gapStatus(g,ks){for(let k of ks){if(+k[0]<=g.createdAt)continue;let lo=+k[3],hi=+k[2];if(g.direction==="LONG"&&lo<=g.high)return"FILLED";if(g.direction==="SHORT"&&hi>=g.low)return"FILLED"}return"ACTIVE"}
