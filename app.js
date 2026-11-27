@@ -11,7 +11,23 @@ function get(k){return new Promise(ok=>{let r=db.transaction("records").objectSt
 function put(k,v){return new Promise((ok,no)=>{let t=db.transaction("records","readwrite");t.objectStore("records").put({key:k,value:v});t.oncomplete=ok;t.onerror=()=>no(t.error)})}
 const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function api(url){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{let r=await fetch(url,{signal:controller.signal,cache:"no-store"});if(!r.ok)throw Error("Binance API HTTP "+r.status);return await r.json()}catch(e){if(e.name==="AbortError")throw Error("Binance API timeout after 12s — check connection or API access");if(e instanceof TypeError)throw Error("Cannot reach Binance API — network, DNS or browser access blocked");throw e}finally{clearTimeout(timer)}}
+async function api(url){
+ const path=url.replace("https://fapi.binance.com","");
+ const hosts=["https://fapi.binance.com","https://fapi1.binance.com","https://fapi2.binance.com","https://fapi3.binance.com"];
+ const controllers=[];
+ try{
+  const requests=hosts.map(host=>{const c=new AbortController();controllers.push(c);return fetch(host+path,{signal:c.signal,cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()})});
+  const data=await Promise.any(requests);
+  controllers.forEach(c=>c.abort());
+  return data;
+ }catch(e){
+  controllers.forEach(c=>c.abort());
+  const reasons=e.errors||[];
+  const http=reasons.find(x=>String(x.message).includes("HTTP"));
+  if(http)throw Error("Binance endpoints unavailable ("+http.message+"). Check network/API access.");
+  throw Error("Cannot reach Binance Futures API from this browser. Check internet, DNS or network restrictions.");
+ }
+}
 async function loadMarkets(){$("marketStat").textContent="…";$("progressTitle").textContent="CONNECTING TO BINANCE";$("progressDetail").textContent="Loading futures contracts and 24h volumes";$("progressWrap").classList.remove("hidden");let a=await Promise.all([api(API+"/fapi/v1/exchangeInfo"),api(API+"/fapi/v1/ticker/24hr")]);if(!Array.isArray(a[0].symbols)||!Array.isArray(a[1]))throw Error("Unexpected Binance market response");let tv=new Map(a[1].map(x=>[x.symbol,+x.quoteVolume]));markets=a[0].symbols.filter(s=>s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&s.status==="TRADING"&&!STABLE.has(s.baseAsset)).map(s=>({symbol:s.symbol,volume:tv.get(s.symbol)||0})).sort((x,y)=>y.volume-x.volume).slice(0,50);$("marketStat").textContent=markets.length;if(!markets.length)throw Error("Binance returned no USDT perpetual markets")}
 function gapStatus(g,ks){for(let k of ks){if(+k[0]<=g.createdAt)continue;let lo=+k[3],hi=+k[2];if(g.direction==="LONG"&&lo<=g.high)return"FILLED";if(g.direction==="SHORT"&&hi>=g.low)return"FILLED"}return"ACTIVE"}
 function detect(symbol,tf,ks){let out=[];for(let i=1;i<ks.length;i++){let a=ks[i-1],b=ks[i],alo=+a[3],ahi=+a[2],blo=+b[3],bhi=+b[2],o=+b[4],lo=0,hi=0,dir="";if(blo>ahi){dir="LONG";lo=ahi;hi=blo}else if(bhi<alo){dir="SHORT";lo=bhi;hi=alo}if(!dir)continue;let size=(hi-lo)/o*100;if(size<.005)continue;let last=+ks[ks.length-1][4],dist=last>hi?last-hi:last<lo?lo-last:0,dp=dist/last*100,cl=ks.slice(-21,-1).map(k=>+k[4]),mean=cl.reduce((x,y)=>x+y,0)/Math.max(1,cl.length),vol=+ks[ks.length-1][5],av=ks.slice(-21,-1).reduce((x,k)=>x+(+k[5]),0)/Math.max(1,cl.length),tech=Math.min(100,Math.round(35+Math.min(1,size/.15)*20+((dir==="LONG"?last>=mean:last<=mean)?20:0)+(vol>av*1.15?10:0)+(["4h","1d","1w","1M"].includes(tf)?10:0))),prox=Math.max(0,Math.min(100,Math.round(100-dp*160))),id=[symbol,tf,b[0],dir].join("_");out.push({id,symbol,tf,direction:dir,low:lo,high:hi,createdAt:+b[0],sizePct:size,lastPrice:last,distancePct:dp,technicalScore:tech,proximityScore:prox,rankScore:Math.round(tech*.6+prox*.4),status:"ACTIVE"})}return out}
@@ -60,7 +76,7 @@ async function scan(){
         const previous=await get("previous:"+m.symbol+":"+stage.tf);
         const candles=previous?[previous,...page]:page;
         for(const g of detect(m.symbol,stage.tf,candles))saveGap(g);
-        if(["5m","3m","1m"].includes(stage.tf))applyCandlePage(m.symbol,page);
+        applyCandlePage(m.symbol,page);
         const last=page[page.length-1];
         await put("previous:"+m.symbol+":"+stage.tf,last);
         await put("cursor:"+m.symbol+":"+stage.tf,+last[0]+1);
@@ -100,7 +116,7 @@ async function scan(){
       const page=await fetchKlinePage(w.symbol,w.tf,start);
       if(page.length){
        for(const g of detect(w.symbol,w.tf,page))saveGap(g);
-       if(["5m","3m","1m"].includes(w.tf))applyCandlePage(w.symbol,page);
+       applyCandlePage(w.symbol,page);
       }
       await put("dailyCheckpoint:"+w.symbol+":"+w.tf,Date.now());
      }catch(e){errors++;console.warn("Daily update",w,e)}
@@ -114,8 +130,16 @@ async function scan(){
    say("Daily update complete · "+added+" new levels · "+removed+" removed"+(errors?" · "+errors+" errors":"")+(stop?" · stopped":""));
    return;
   }
- }catch(e){say("Scan error: "+e.message)}
- finally{running=false;$("scanBtn").disabled=false;$("scanBtn").textContent="▶ SIGNAL";$("progressWrap").classList.add("hidden")}
+ }catch(e){
+  console.error("Scan failed",e);
+  $("progressWrap").classList.remove("hidden");
+  $("progressTitle").textContent="SCAN PAUSED · CONNECTION ERROR";
+  $("progressDetail").textContent=e.message;
+  $("progressPct").textContent="—";
+  $("progressBar").style.width="0%";
+  say("Scan error: "+e.message);
+ }
+ finally{running=false;$("scanBtn").disabled=false;$("scanBtn").textContent="▶ SIGNAL"}
 }
 async function getRecentMarker(symbol,tf){const t=await get("recent:"+symbol+":"+tf);return !!t&&Date.now()-t<60*60*1000}
 
