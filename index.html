@@ -46,7 +46,7 @@
     </section>
 
     <section id="gaps" class="panel">
-      <div class="section-head"><div><div class="eyebrow">LOCAL ARCHIVE</div><h1>Saved levels</h1><p>Levels are removed automatically when a later wick touches the zone on the finest scanned timeframe.</p></div><button id="exportGaps" class="ghost">EXPORT JSON</button></div>
+      <div class="section-head"><div><div class="eyebrow">LOCAL ARCHIVE</div><h1>Saved levels</h1><p>Levels are removed when a later wick touches the reference close/open level on the same timeframe.</p></div><button id="exportGaps" class="ghost">EXPORT JSON</button></div>
       <div class="filters"><select id="gapStatus"><option value="ACTIVE">Active only</option><option value="ALL">All states</option><option value="PARTIAL">Partially filled</option><option value="FILLED">Filled</option></select><input id="gapSearch" placeholder="Search pair or timeframe (e.g. BTC)…"></div>
       <div id="gapCards" class="cards"></div>
     </section>
@@ -96,5 +96,5 @@
 </div>
 <div id="toast" class="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="./app.js?v=13"></script>
+<script src="./app.js?v=14"></script>
 </body></html>
