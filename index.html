@@ -25,13 +25,13 @@
   <main>
     <section id="radar" class="panel active">
       <div class="hero">
-        <div><div class="eyebrow">BINANCE USDⓈ-M FUTURES</div><h1>Find the <span>unfilled levels.</span></h1><p>Recent levels first · Incremental historical backfill · Local archive</p></div>
+        <div><div class="eyebrow">BINANCE USDⓈ-M FUTURES</div><h1>Find the <span>unfilled levels.</span></h1><p>Ordered historical sync · Daily 24-hour refresh · Local archive</p></div>
         <button id="scanBtn" class="primary"><span>▶</span> SIGNAL</button>
       </div>
       <div class="stats">
         <div class="stat"><small>MARKETS</small><b id="marketStat">—</b><span>Top USDT perpetuals</span></div>
         <div class="stat"><small>ACTIVE LEVELS</small><b id="activeStat">0</b><span>Saved on this device</span></div>
-        <div class="stat"><small>TIMEFRAMES</small><b>9</b><span>Top 20: 9 · Other 30: 8</span></div>
+        <div class="stat"><small>TIMEFRAMES</small><b>9</b><span>Top 50: 1M to 5m · Top 20: 3m and 1m</span></div>
         <div class="stat"><small>LAST SCAN</small><b id="lastScan">—</b><span>Local time</span></div>
       </div>
       <div class="progress-wrap hidden" id="progressWrap"><div class="progress-head"><b id="progressTitle">Preparing scan…</b><span id="progressPct">0%</span></div><div class="progress"><i id="progressBar"></i></div><p id="progressDetail">Loading Binance futures markets</p><button id="stopScan" class="text-btn">STOP SCAN</button></div>
@@ -41,12 +41,12 @@
         <select id="tfFilter"><option value="ALL">All timeframes</option></select>
         <input id="searchFilter" placeholder="Search symbol…">
       </div>
-      <div class="table-scroll"><table><thead><tr><th># / SYMBOL</th><th>DIR</th><th>TF</th><th>LEVEL ZONE</th><th>DISTANCE</th><th>TECH</th><th>30 MIN</th><th>STATUS</th></tr></thead><tbody id="opportunities"><tr><td colspan="8" class="empty">Press SIGNAL to start the first progressive scan.</td></tr></tbody></table></div>
+      <div class="table-scroll"><table><thead><tr><th># / SYMBOL</th><th>DIR</th><th>TF</th><th>LEVEL ZONE</th><th>DISTANCE</th><th>TECH</th><th>30 MIN</th><th>STATUS</th></tr></thead><tbody id="opportunities"><tr><td colspan="8" class="empty">Press SIGNAL to start the ordered historical synchronization.</td></tr></tbody></table></div>
       <div class="note">Scores are ranking heuristics, not verified win probabilities. No trade is placed automatically.</div>
     </section>
 
     <section id="gaps" class="panel">
-      <div class="section-head"><div><div class="eyebrow">LOCAL ARCHIVE</div><h1>Saved levels</h1><p>Unfilled levels remain stored between scans on this device.</p></div><button id="exportGaps" class="ghost">EXPORT JSON</button></div>
+      <div class="section-head"><div><div class="eyebrow">LOCAL ARCHIVE</div><h1>Saved levels</h1><p>Levels are removed automatically when a later wick touches the zone on the finest scanned timeframe.</p></div><button id="exportGaps" class="ghost">EXPORT JSON</button></div>
       <div class="filters"><select id="gapStatus"><option value="ACTIVE">Active only</option><option value="ALL">All states</option><option value="PARTIAL">Partially filled</option><option value="FILLED">Filled</option></select><input id="gapSearch" placeholder="Search pair or timeframe (e.g. BTC)…"></div>
       <div id="gapCards" class="cards"></div>
     </section>
