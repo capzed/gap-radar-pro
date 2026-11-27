@@ -24,7 +24,8 @@ async function scan(){
  try{
   await loadMarkets();
   const work=markets.flatMap((m,i)=>(i<20?TF_TOP20:TF_REST).map(tf=>({symbol:m.symbol,tf,rank:i+1})));
-  const recentFlags=await Promise.all(work.map(w=>getRecentMarker(w.symbol,w.tf)));\n  const recentNeeded=recentFlags.some(x=>!x);
+  const recentFlags=await Promise.all(work.map(w=>getRecentMarker(w.symbol,w.tf)));
+  const recentNeeded=recentFlags.some(x=>!x);
   let completed=0,added=0,errors=0;
   const saveGap=(g)=>{const old=state.gaps.find(x=>x.id===g.id);if(!old){state.gaps.push(g);added++}else Object.assign(old,g)};
   if(recentNeeded){
