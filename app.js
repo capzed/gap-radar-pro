@@ -16,8 +16,87 @@ function gapStatus(g,ks){for(let k of ks){if(+k[0]<=g.createdAt)continue;let lo=
 function detect(symbol,tf,ks){let out=[];for(let i=1;i<ks.length;i++){let a=ks[i-1],b=ks[i],alo=+a[3],ahi=+a[2],blo=+b[3],bhi=+b[2],o=+b[4],lo=0,hi=0,dir="";if(blo>ahi){dir="LONG";lo=ahi;hi=blo}else if(bhi<alo){dir="SHORT";lo=bhi;hi=alo}if(!dir)continue;let size=(hi-lo)/o*100;if(size<.005)continue;let last=+ks[ks.length-1][4],dist=last>hi?last-hi:last<lo?lo-last:0,dp=dist/last*100,cl=ks.slice(-21,-1).map(k=>+k[4]),mean=cl.reduce((x,y)=>x+y,0)/Math.max(1,cl.length),vol=+ks[ks.length-1][5],av=ks.slice(-21,-1).reduce((x,k)=>x+(+k[5]),0)/Math.max(1,cl.length),tech=Math.min(100,Math.round(35+Math.min(1,size/.15)*20+((dir==="LONG"?last>=mean:last<=mean)?20:0)+(vol>av*1.15?10:0)+(["4h","1d","1w"].includes(tf)?10:0))),prox=Math.max(0,Math.min(100,Math.round(100-dp*160))),id=[symbol,tf,b[0],dir].join("_");out.push({id,symbol,tf,direction:dir,low:lo,high:hi,createdAt:+b[0],sizePct:size,lastPrice:last,distancePct:dp,technicalScore:tech,proximityScore:prox,rankScore:Math.round(tech*.6+prox*.4),status:"ACTIVE"})}return out}
 function progress(n,total,detail){$("progressWrap").classList.remove("hidden");$("progressPct").textContent=Math.round(n/total*100)+"%";$("progressBar").style.width=(n/total*100)+"%";$("progressDetail").textContent=detail}
 function intervalMs(tf){const m=tf.match(/^(\d+)([mhdw])$/);if(!m)return 60000;const n=+m[1],u=m[2];return n*(u==="m"?60000:u==="h"?3600000:u==="d"?86400000:604800000)}
-async function fetchKlinePage(symbol,tf,startTime){let url=API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=1500&startTime="+startTime;for(let attempt=0;attempt<5;attempt++){try{return await api(url)}catch(e){if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}throw Error("Binance rate limit — retry scan later")}
-async function scan(){if(running)return;running=true;stop=false;$("scanBtn").disabled=true;$("scanBtn").textContent="SCANNING…";try{await loadMarkets();let work=markets.flatMap((m,i)=>(i<20?TF_TOP20:TF_REST).map(tf=>({symbol:m.symbol,tf,rank:i+1}))),n=0,added=0;for(let w of work){if(stop)break;let cursor=await get("cursor:"+w.symbol+":"+w.tf)||0,previous=null,batches=0,totalCandles=0;try{while(!stop){let page=await fetchKlinePage(w.symbol,w.tf,cursor);if(!page.length)break;let ks=previous?[previous,...page]:page;let found=detect(w.symbol,w.tf,ks);for(let g of found){let old=state.gaps.find(x=>x.id===g.id);if(!old){state.gaps.push(g);added++}else Object.assign(old,g)}for(let g of state.gaps.filter(x=>x.symbol===w.symbol&&x.tf===w.tf&&x.status!=="FILLED")){g.status=gapStatus(g,ks);g.lastPrice=+ks[ks.length-1][4];let d=g.lastPrice>g.high?g.lastPrice-g.high:g.lastPrice<g.low?g.low-g.lastPrice:0;g.distancePct=d/g.lastPrice*100;g.proximityScore=Math.max(0,Math.min(100,Math.round(100-g.distancePct*160)));g.rankScore=Math.round((g.technicalScore||0)*.6+g.proximityScore*.4)}totalCandles+=page.length;batches++;previous=page[page.length-1];cursor=+previous[0]+intervalMs(w.tf);await put("cursor:"+w.symbol+":"+w.tf,cursor);await put("gaps",state.gaps);progress(n,work.length,"TOP "+w.rank+" · "+w.symbol+" · "+w.tf+" · "+totalCandles.toLocaleString()+" candles loaded");if(page.length<1500)break;await new Promise(r=>setTimeout(r,180))}}catch(e){console.warn(w,e);say(w.symbol+" "+w.tf+" paused: "+e.message)}n++;progress(n,work.length,w.symbol+" · "+w.tf+" · historical candles: "+totalCandles.toLocaleString());await put("gaps",state.gaps);await new Promise(r=>setTimeout(r,120))}state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);await put("gaps",state.gaps);await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();render();say("Historical scan finished · "+added+" new levels")}catch(e){say("Scan error: "+e.message)}finally{running=false;$("scanBtn").disabled=false;$("scanBtn").textContent="▶ SIGNAL";$("progressWrap").classList.add("hidden")}}
+async function fetchKlinePage(symbol,tf,startTime){let url=API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=499&startTime="+startTime;for(let attempt=0;attempt<5;attempt++){try{return await api(url)}catch(e){if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}throw Error("Binance rate limit — retry scan later")}
+async function fetchLatestPage(symbol,tf){let url=API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=499";for(let attempt=0;attempt<5;attempt++){try{return await api(url)}catch(e){if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}throw Error("Binance rate limit — retry scan later")}
+async function scan(){
+ if(running)return;
+ running=true;stop=false;$("scanBtn").disabled=true;$("scanBtn").textContent="SCANNING…";
+ try{
+  await loadMarkets();
+  const work=markets.flatMap((m,i)=>(i<20?TF_TOP20:TF_REST).map(tf=>({symbol:m.symbol,tf,rank:i+1})));
+  const recentNeeded=work.some(w=>!getRecentMarker(w.symbol,w.tf));
+  let completed=0,added=0,errors=0;
+  const saveGap=(g)=>{const old=state.gaps.find(x=>x.id===g.id);if(!old){state.gaps.push(g);added++}else Object.assign(old,g)};
+  if(recentNeeded){
+   $("progressTitle").textContent="PRIORITY SCAN · LATEST CANDLES";
+   let index=0;
+   const worker=async()=>{
+    while(!stop){
+     const w=work[index++];if(!w)return;
+     try{
+      const page=await fetchLatestPage(w.symbol,w.tf);
+      if(page.length){
+       for(const g of detect(w.symbol,w.tf,page))saveGap(g);
+       for(const g of state.gaps.filter(x=>x.symbol===w.symbol&&x.tf===w.tf&&x.status!=="FILLED")){
+        g.status=gapStatus(g,page);g.lastPrice=+page[page.length-1][4];
+        const d=g.lastPrice>g.high?g.lastPrice-g.high:g.lastPrice<g.low?g.low-g.lastPrice:0;
+        g.distancePct=d/g.lastPrice*100;g.proximityScore=Math.max(0,Math.min(100,Math.round(100-g.distancePct*160)));
+        g.rankScore=Math.round((g.technicalScore||0)*.6+g.proximityScore*.4);
+       }
+      }
+      await put("recent:"+w.symbol+":"+w.tf,Date.now());
+     }catch(e){errors++;console.warn("Recent scan",w,e)}
+     completed++;progress(completed,work.length,"PRIORITY · "+w.symbol+" · "+w.tf+" · "+completed+"/"+work.length);
+    }
+   };
+   await Promise.all(Array.from({length:5},worker));
+   await put("gaps",state.gaps);
+   state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
+   render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
+   say("Priority scan complete · "+added+" new levels"+(errors?" · "+errors+" errors":"")+". Press SIGNAL again for historical backfill.");
+   return;
+  }
+  $("progressTitle").textContent="HISTORICAL BACKFILL · ONE PAGE PER MARKET";
+  let index=0;
+  const worker=async()=>{
+   while(!stop){
+    const w=work[index++];if(!w)return;
+    const done=await get("backfillDone:"+w.symbol+":"+w.tf);
+    if(done){completed++;progress(completed,work.length,"Already complete · "+w.symbol+" · "+w.tf);continue}
+    try{
+     let cursor=await get("cursor:"+w.symbol+":"+w.tf);
+     if(cursor===undefined||cursor===null)cursor=0;
+     const page=await fetchKlinePage(w.symbol,w.tf,cursor);
+     if(!page.length){await put("backfillDone:"+w.symbol+":"+w.tf,true)}
+     else{
+      const previous=await get("previous:"+w.symbol+":"+w.tf);
+      const ks=previous?[previous,...page]:page;
+      for(const g of detect(w.symbol,w.tf,ks))saveGap(g);
+      for(const g of state.gaps.filter(x=>x.symbol===w.symbol&&x.tf===w.tf&&x.status!=="FILLED")){
+       g.status=gapStatus(g,ks);g.lastPrice=+ks[ks.length-1][4];
+       const d=g.lastPrice>g.high?g.lastPrice-g.high:g.low-g.lastPrice;
+       g.distancePct=d/g.lastPrice*100;g.proximityScore=Math.max(0,Math.min(100,Math.round(100-g.distancePct*160)));
+       g.rankScore=Math.round((g.technicalScore||0)*.6+g.proximityScore*.4);
+      }
+      const last=page[page.length-1],next=+last[0]+intervalMs(w.tf);
+      await put("previous:"+w.symbol+":"+w.tf,last);
+      await put("cursor:"+w.symbol+":"+w.tf,next);
+      if(page.length<499)await put("backfillDone:"+w.symbol+":"+w.tf,true);
+     }
+    }catch(e){errors++;console.warn("Backfill",w,e)}
+    completed++;progress(completed,work.length,"HISTORY · "+w.symbol+" · "+w.tf+" · "+completed+"/"+work.length);
+   }
+  };
+  await Promise.all(Array.from({length:5},worker));
+  await put("gaps",state.gaps);
+  state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
+  render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
+  say("Historical batch complete · "+added+" new levels"+(errors?" · "+errors+" errors":"")+(stop?" · stopped":"")+". Run SIGNAL again to continue.");
+ }catch(e){say("Scan error: "+e.message)}
+ finally{running=false;$("scanBtn").disabled=false;$("scanBtn").textContent="▶ SIGNAL";$("progressWrap").classList.add("hidden")}
+}
+async function getRecentMarker(symbol,tf){const t=await get("recent:"+symbol+":"+tf);return !!t&&Date.now()-t<5*60*1000}
+
 function renderRadar(){let d=$("directionFilter").value,t=$("tfFilter").value,q=$("searchFilter").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),rows=state.opportunities.filter(g=>(d==="ALL"||g.direction===d)&&(t==="ALL"||g.tf===t)&&g.symbol.replace(/USDT$/,"").includes(q));$("opportunities").innerHTML=rows.length?rows.map((g,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(g.symbol)+"</td><td><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></td><td>"+g.tf+"</td><td>"+fmt(g.low)+" – "+fmt(g.high)+"</td><td>"+g.distancePct.toFixed(3)+"%</td><td class='score'>"+g.technicalScore+"/100</td><td class='score'>"+g.proximityScore+"/100</td><td>"+g.status+"</td></tr>").join(""):"<tr><td colspan='8' class='empty'>No matching saved levels. Press SIGNAL to scan.</td></tr>"}
 function renderGaps(){let s=$("gapStatus").value,q=$("gapSearch").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),list=state.gaps.filter(g=>(s==="ALL"||g.status===s)&&(g.symbol.replace(/USDT$/,"")+" "+g.tf).includes(q)).sort((a,b)=>b.createdAt-a.createdAt);$("gapCards").innerHTML=list.length?list.slice(0,300).map(g=>"<article class='gap-card'><div class='gap-card-head'><b>"+esc(g.symbol)+" · "+g.tf+"</b><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></div><div class='gap-meta'><div><small>LOW / HIGH</small><strong>"+fmt(g.low)+" / "+fmt(g.high)+"</strong></div><div><small>STATUS</small><strong>"+g.status+"</strong></div><div><small>TECH / 30M</small><strong>"+g.technicalScore+" / "+g.proximityScore+"</strong></div></div><p class='micro'>"+new Date(g.createdAt).toLocaleString()+" · "+g.sizePct.toFixed(4)+"%</p></article>").join(""):"<div class='empty'>No levels in this filter.</div>";let active=state.gaps.filter(g=>g.status==="ACTIVE").length;$("gapCount").textContent=active;$("activeStat").textContent=active}
 function renderHistory(){$("historyList").innerHTML=state.history.length?state.history.slice().reverse().map(h=>"<article class='gap-card'><b>"+esc(h.symbol)+" "+h.direction+" · "+esc(h.timeframe)+"</b><p>"+esc(h.entry)+" · "+h.tpCount+" targets · SL "+esc(h.sl)+"</p><small>"+new Date(h.createdAt).toLocaleString()+"</small></article>").join(""):"<div class='empty'>No generated signals saved yet.</div>"}
