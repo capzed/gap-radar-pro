@@ -1,11 +1,12 @@
 (() => {
 "use strict";
-const TF=["1m","1w","1d","4h","1h","30m","15m","5m","3m"], TF_TOP20=["1m","1w","1d","4h","1h","30m","15m","5m","3m"], TF_REST=["1m","1w","1d","4h","1h","30m","15m","5m"], API="https://fapi.binance.com", $=id=>document.getElementById(id);
+const TF=["1M","1w","1d","4h","1h","15m","5m","3m","1m"], API="https://fapi.binance.com", $=id=>document.getElementById(id);
+const STAGES=[{tf:"1M",count:50},{tf:"1w",count:50},{tf:"1d",count:50},{tf:"4h",count:50},{tf:"1h",count:50},{tf:"15m",count:50},{tf:"5m",count:50},{tf:"3m",count:20},{tf:"1m",count:20}];
 const STABLE=new Set(["USDT","USDC","BUSD","FDUSD","TUSD","USDP","DAI","USDE","UST","USTC","USDS","EUR","TRY","BRL","GBP","AUD"]);
 let db, dbReady, markets=[], running=false, stop=false, sourceImage=null, png=null;
 const state={gaps:[],history:[],opportunities:[]};
 const say=s=>{const t=$("toast");t.textContent=s;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2500)};
-function openDB(){return new Promise((ok,no)=>{let r=indexedDB.open("gap-radar-pro-v1",3);r.onupgradeneeded=e=>{let tx=e.target.transaction;let s=r.result.objectStoreNames.contains("records")?tx.objectStore("records"):r.result.createObjectStore("records",{keyPath:"key"});let q=s.openCursor();q.onsuccess=()=>{let cur=q.result;if(cur){if(["gaps"].includes(cur.key)||["cursor:","previous:","backfillDone:","recent:"].some(p=>String(cur.key).startsWith(p)))cur.delete();cur.continue()}else s.put({key:"schemaVersion",value:3})}};r.onsuccess=()=>{db=r.result;ok()};r.onerror=()=>no(r.error)})}
+function openDB(){return new Promise((ok,no)=>{let r=indexedDB.open("gap-radar-pro-v1",4);r.onupgradeneeded=e=>{let tx=e.target.transaction;let s=r.result.objectStoreNames.contains("records")?tx.objectStore("records"):r.result.createObjectStore("records",{keyPath:"key"});let q=s.openCursor();q.onsuccess=()=>{let cur=q.result;if(cur){if(["gaps"].includes(cur.key)||["cursor:","previous:","backfillDone:","recent:","sync:","dailyCheckpoint:"].some(p=>String(cur.key).startsWith(p)))cur.delete();cur.continue()}else s.put({key:"schemaVersion",value:4})}};r.onsuccess=()=>{db=r.result;ok()};r.onerror=()=>no(r.error)})}
 function get(k){return new Promise(ok=>{let r=db.transaction("records").objectStore("records").get(k);r.onsuccess=()=>ok(r.result&&r.result.value)})}
 function put(k,v){return new Promise((ok,no)=>{let t=db.transaction("records","readwrite");t.objectStore("records").put({key:k,value:v});t.oncomplete=ok;t.onerror=()=>no(t.error)})}
 const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
@@ -13,88 +14,103 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 async function api(url){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);try{let r=await fetch(url,{signal:controller.signal,cache:"no-store"});if(!r.ok)throw Error("Binance API HTTP "+r.status);return await r.json()}catch(e){if(e.name==="AbortError")throw Error("Binance API timeout after 12s — check connection or API access");if(e instanceof TypeError)throw Error("Cannot reach Binance API — network, DNS or browser access blocked");throw e}finally{clearTimeout(timer)}}
 async function loadMarkets(){$("marketStat").textContent="…";$("progressTitle").textContent="CONNECTING TO BINANCE";$("progressDetail").textContent="Loading futures contracts and 24h volumes";$("progressWrap").classList.remove("hidden");let a=await Promise.all([api(API+"/fapi/v1/exchangeInfo"),api(API+"/fapi/v1/ticker/24hr")]);if(!Array.isArray(a[0].symbols)||!Array.isArray(a[1]))throw Error("Unexpected Binance market response");let tv=new Map(a[1].map(x=>[x.symbol,+x.quoteVolume]));markets=a[0].symbols.filter(s=>s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&s.status==="TRADING"&&!STABLE.has(s.baseAsset)).map(s=>({symbol:s.symbol,volume:tv.get(s.symbol)||0})).sort((x,y)=>y.volume-x.volume).slice(0,50);$("marketStat").textContent=markets.length;if(!markets.length)throw Error("Binance returned no USDT perpetual markets")}
 function gapStatus(g,ks){for(let k of ks){if(+k[0]<=g.createdAt)continue;let lo=+k[3],hi=+k[2];if(g.direction==="LONG"&&lo<=g.high)return"FILLED";if(g.direction==="SHORT"&&hi>=g.low)return"FILLED"}return"ACTIVE"}
-function detect(symbol,tf,ks){let out=[];for(let i=1;i<ks.length;i++){let a=ks[i-1],b=ks[i],alo=+a[3],ahi=+a[2],blo=+b[3],bhi=+b[2],o=+b[4],lo=0,hi=0,dir="";if(blo>ahi){dir="LONG";lo=ahi;hi=blo}else if(bhi<alo){dir="SHORT";lo=bhi;hi=alo}if(!dir)continue;let size=(hi-lo)/o*100;if(size<.005)continue;let last=+ks[ks.length-1][4],dist=last>hi?last-hi:last<lo?lo-last:0,dp=dist/last*100,cl=ks.slice(-21,-1).map(k=>+k[4]),mean=cl.reduce((x,y)=>x+y,0)/Math.max(1,cl.length),vol=+ks[ks.length-1][5],av=ks.slice(-21,-1).reduce((x,k)=>x+(+k[5]),0)/Math.max(1,cl.length),tech=Math.min(100,Math.round(35+Math.min(1,size/.15)*20+((dir==="LONG"?last>=mean:last<=mean)?20:0)+(vol>av*1.15?10:0)+(["4h","1d","1w"].includes(tf)?10:0))),prox=Math.max(0,Math.min(100,Math.round(100-dp*160))),id=[symbol,tf,b[0],dir].join("_");out.push({id,symbol,tf,direction:dir,low:lo,high:hi,createdAt:+b[0],sizePct:size,lastPrice:last,distancePct:dp,technicalScore:tech,proximityScore:prox,rankScore:Math.round(tech*.6+prox*.4),status:"ACTIVE"})}return out}
+function detect(symbol,tf,ks){let out=[];for(let i=1;i<ks.length;i++){let a=ks[i-1],b=ks[i],alo=+a[3],ahi=+a[2],blo=+b[3],bhi=+b[2],o=+b[4],lo=0,hi=0,dir="";if(blo>ahi){dir="LONG";lo=ahi;hi=blo}else if(bhi<alo){dir="SHORT";lo=bhi;hi=alo}if(!dir)continue;let size=(hi-lo)/o*100;if(size<.005)continue;let last=+ks[ks.length-1][4],dist=last>hi?last-hi:last<lo?lo-last:0,dp=dist/last*100,cl=ks.slice(-21,-1).map(k=>+k[4]),mean=cl.reduce((x,y)=>x+y,0)/Math.max(1,cl.length),vol=+ks[ks.length-1][5],av=ks.slice(-21,-1).reduce((x,k)=>x+(+k[5]),0)/Math.max(1,cl.length),tech=Math.min(100,Math.round(35+Math.min(1,size/.15)*20+((dir==="LONG"?last>=mean:last<=mean)?20:0)+(vol>av*1.15?10:0)+(["4h","1d","1w","1M"].includes(tf)?10:0))),prox=Math.max(0,Math.min(100,Math.round(100-dp*160))),id=[symbol,tf,b[0],dir].join("_");out.push({id,symbol,tf,direction:dir,low:lo,high:hi,createdAt:+b[0],sizePct:size,lastPrice:last,distancePct:dp,technicalScore:tech,proximityScore:prox,rankScore:Math.round(tech*.6+prox*.4),status:"ACTIVE"})}return out}
 function progress(n,total,detail){$("progressWrap").classList.remove("hidden");$("progressPct").textContent=Math.round(n/total*100)+"%";$("progressBar").style.width=(n/total*100)+"%";$("progressDetail").textContent=detail}
 function intervalMs(tf){const m=tf.match(/^(\d+)([mhdw])$/);if(!m)return 60000;const n=+m[1],u=m[2];return n*(u==="m"?60000:u==="h"?3600000:u==="d"?86400000:604800000)}
-async function fetchKlinePage(symbol,tf,startTime){let url=API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=499&startTime="+startTime;for(let attempt=0;attempt<5;attempt++){try{return await api(url)}catch(e){if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}throw Error("Binance rate limit — retry scan later")}
-async function fetchLatestPage(symbol,tf){let url=API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=499";for(let attempt=0;attempt<5;attempt++){try{return await api(url)}catch(e){if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}throw Error("Binance rate limit — retry scan later")}
+async function fetchKlinePage(symbol,tf,startTime){let url=API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=1500&startTime="+startTime;for(let attempt=0;attempt<5;attempt++){try{return await api(url)}catch(e){if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}throw Error("Binance rate limit — retry scan later")}
+async function fetchLatestPage(symbol,tf){let url=API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=1500";for(let attempt=0;attempt<5;attempt++){try{return await api(url)}catch(e){if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;await new Promise(r=>setTimeout(r,1500*(attempt+1)))}}throw Error("Binance rate limit — retry scan later")}
 async function scan(){
  if(running)return;
  running=true;stop=false;$("scanBtn").disabled=true;$("scanBtn").textContent="SCANNING…";
  try{
-  if(!db && dbReady) await dbReady;
-  if(!db) throw Error("Local database is not ready. Reload the app.");
+  if(!db&&dbReady)await dbReady;
+  if(!db)throw Error("Local database is not ready. Reload the app.");
   await loadMarkets();
-  const work=markets.flatMap((m,i)=>(i<20?TF_TOP20:TF_REST).map(tf=>({symbol:m.symbol,tf,rank:i+1})));
-  const recentFlags=await Promise.all(work.map(w=>getRecentMarker(w.symbol,w.tf)));
-  const recentNeeded=recentFlags.some(x=>!x);
-  let completed=0,added=0,errors=0;
-  const saveGap=(g)=>{const old=state.gaps.find(x=>x.id===g.id);if(!old){state.gaps.push(g);added++}else Object.assign(old,g)};
-  if(recentNeeded){
-   $("progressTitle").textContent="PRIORITY SCAN · LATEST CANDLES";
+  let stageIndex=await get("sync:stageIndex");
+  if(stageIndex===undefined||stageIndex===null)stageIndex=0;
+  let mode=await get("sync:mode")||"initial";
+  let completed=0,added=0,removed=0,errors=0;
+  const saveGap=g=>{const old=state.gaps.find(x=>x.id===g.id);if(!old){state.gaps.push(g);added++}else Object.assign(old,g)};
+  const applyCandlePage=(symbol,page)=>{
+   if(!page.length)return;
+   const before=state.gaps.length;
+   state.gaps=state.gaps.filter(g=>{
+    if(g.symbol!==symbol||g.status==="FILLED")return true;
+    if(gapStatus(g,page)==="FILLED"){removed++;return false}
+    return true;
+   });
+   if(state.gaps.length!==before)state.opportunities=state.opportunities.filter(g=>state.gaps.some(x=>x.id===g.id));
+  };
+  if(mode==="initial"&&stageIndex<STAGES.length){
+   const stage=STAGES[stageIndex],stageMarkets=markets.slice(0,stage.count);
+   $("progressTitle").textContent="HISTORICAL SYNC · "+stage.tf.toUpperCase();
+   $("progressDetail").textContent="Stage "+(stageIndex+1)+"/9 · Top "+stage.count+" · chronological archive";
+   let index=0;
+   const worker=async()=>{
+    while(!stop){
+     const m=stageMarkets[index++];if(!m)return;
+     const key="backfillDone:"+m.symbol+":"+stage.tf;
+     try{
+      const done=await get(key);
+      if(!done){
+       let cursor=await get("cursor:"+m.symbol+":"+stage.tf);
+       if(cursor===undefined||cursor===null)cursor=0;
+       const page=await fetchKlinePage(m.symbol,stage.tf,cursor);
+       if(page.length){
+        for(const g of detect(m.symbol,stage.tf,page))saveGap(g);
+        if(stage.tf==="1m")applyCandlePage(m.symbol,page);
+        const last=page[page.length-1];
+        await put("cursor:"+m.symbol+":"+stage.tf,+last[0]+1);
+        if(page.length<1500)await put(key,true);
+       }else await put(key,true);
+      }
+     }catch(e){errors++;console.warn("Historical stage",stage.tf,m.symbol,e)}
+     completed++;progress(completed,stageMarkets.length,"STAGE "+(stageIndex+1)+"/9 · "+stage.tf+" · "+m.symbol+" · "+completed+"/"+stageMarkets.length);
+    }
+   };
+   await Promise.all(Array.from({length:4},worker));
+   const flags=await Promise.all(stageMarkets.map(m=>get("backfillDone:"+m.symbol+":"+stage.tf)));
+   const stageDone=flags.every(Boolean);
+   if(stageDone){stageIndex++;await put("sync:stageIndex",stageIndex);if(stageIndex>=STAGES.length){mode="daily";await put("sync:mode","daily")}}
+   await put("gaps",state.gaps);
+   state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
+   render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
+   if(stageDone)say("Stage "+stage.tf+" completed · "+(stageIndex<STAGES.length?"Next: "+STAGES[stageIndex].tf:"Initial archive complete. Next scans update the last 24 hours.")+(removed?" · "+removed+" levels removed":""));
+   else say("Stage "+stage.tf+" batch saved · Press SIGNAL to continue historical pages"+(errors?" · "+errors+" errors":""));
+   return;
+  }
+  if(mode==="daily"||stageIndex>=STAGES.length){
+   mode="daily";await put("sync:mode","daily");
+   $("progressTitle").textContent="DAILY UPDATE · LAST 24 HOURS";
+   $("progressDetail").textContent="Refreshing each market/timeframe from its last checkpoint minus 24 hours";
+   const work=[];
+   for(const stage of STAGES){
+    for(const m of markets.slice(0,stage.count))work.push({symbol:m.symbol,tf:stage.tf});
+   }
    let index=0;
    const worker=async()=>{
     while(!stop){
      const w=work[index++];if(!w)return;
      try{
-      const page=await fetchLatestPage(w.symbol,w.tf);
+      const checkpoint=await get("dailyCheckpoint:"+w.symbol+":"+w.tf);
+      const start=checkpoint?Math.max(0,checkpoint-86400000):Math.max(0,Date.now()-86400000);
+      const page=await fetchKlinePage(w.symbol,w.tf,start);
       if(page.length){
        for(const g of detect(w.symbol,w.tf,page))saveGap(g);
-       for(const g of state.gaps.filter(x=>x.symbol===w.symbol&&x.tf===w.tf&&x.status!=="FILLED")){
-        g.status=gapStatus(g,page);g.lastPrice=+page[page.length-1][4];
-        const d=g.lastPrice>g.high?g.lastPrice-g.high:g.lastPrice<g.low?g.low-g.lastPrice:0;
-        g.distancePct=d/g.lastPrice*100;g.proximityScore=Math.max(0,Math.min(100,Math.round(100-g.distancePct*160)));
-        g.rankScore=Math.round((g.technicalScore||0)*.6+g.proximityScore*.4);
-       }
+       if(w.tf==="1m")applyCandlePage(w.symbol,page);
       }
-      await put("recent:"+w.symbol+":"+w.tf,Date.now());
-     }catch(e){errors++;console.warn("Recent scan",w,e)}
-     completed++;progress(completed,work.length,"PRIORITY · "+w.symbol+" · "+w.tf+" · "+completed+"/"+work.length);
+      await put("dailyCheckpoint:"+w.symbol+":"+w.tf,Date.now());
+     }catch(e){errors++;console.warn("Daily update",w,e)}
+     completed++;progress(completed,work.length,"DAILY · "+w.symbol+" · "+w.tf+" · "+completed+"/"+work.length);
     }
    };
-   await Promise.all(Array.from({length:5},worker));
+   await Promise.all(Array.from({length:4},worker));
    await put("gaps",state.gaps);
    state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
    render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
-   say("Priority scan complete · "+added+" new levels"+(errors?" · "+errors+" errors":"")+". Press SIGNAL again for historical backfill.");
+   say("Daily update complete · "+added+" new levels · "+removed+" removed"+(errors?" · "+errors+" errors":"")+(stop?" · stopped":""));
    return;
   }
-  $("progressTitle").textContent="HISTORICAL BACKFILL · ONE PAGE PER MARKET";
-  let index=0;
-  const worker=async()=>{
-   while(!stop){
-    const w=work[index++];if(!w)return;
-    const done=await get("backfillDone:"+w.symbol+":"+w.tf);
-    if(done){completed++;progress(completed,work.length,"Already complete · "+w.symbol+" · "+w.tf);continue}
-    try{
-     let cursor=await get("cursor:"+w.symbol+":"+w.tf);
-     if(cursor===undefined||cursor===null)cursor=0;
-     const page=await fetchKlinePage(w.symbol,w.tf,cursor);
-     if(!page.length){await put("backfillDone:"+w.symbol+":"+w.tf,true)}
-     else{
-      const previous=await get("previous:"+w.symbol+":"+w.tf);
-      const ks=previous?[previous,...page]:page;
-      for(const g of detect(w.symbol,w.tf,ks))saveGap(g);
-      for(const g of state.gaps.filter(x=>x.symbol===w.symbol&&x.tf===w.tf&&x.status!=="FILLED")){
-       g.status=gapStatus(g,ks);g.lastPrice=+ks[ks.length-1][4];
-       const d=g.lastPrice>g.high?g.lastPrice-g.high:g.low-g.lastPrice;
-       g.distancePct=d/g.lastPrice*100;g.proximityScore=Math.max(0,Math.min(100,Math.round(100-g.distancePct*160)));
-       g.rankScore=Math.round((g.technicalScore||0)*.6+g.proximityScore*.4);
-      }
-      const last=page[page.length-1],next=+last[0]+intervalMs(w.tf);
-      await put("previous:"+w.symbol+":"+w.tf,last);
-      await put("cursor:"+w.symbol+":"+w.tf,next);
-      if(page.length<499)await put("backfillDone:"+w.symbol+":"+w.tf,true);
-     }
-    }catch(e){errors++;console.warn("Backfill",w,e)}
-    completed++;progress(completed,work.length,"HISTORY · "+w.symbol+" · "+w.tf+" · "+completed+"/"+work.length);
-   }
-  };
-  await Promise.all(Array.from({length:5},worker));
-  await put("gaps",state.gaps);
-  state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
-  render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
-  say("Historical batch complete · "+added+" new levels"+(errors?" · "+errors+" errors":"")+(stop?" · stopped":"")+". Run SIGNAL again to continue.");
  }catch(e){say("Scan error: "+e.message)}
  finally{running=false;$("scanBtn").disabled=false;$("scanBtn").textContent="▶ SIGNAL";$("progressWrap").classList.add("hidden")}
 }
