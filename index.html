@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080f20">
+<meta name="description" content="GAP RADAR PRO — local-first crypto futures gap scanner and setup studio.">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<title>GAP RADAR PRO</title>
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">G</div><div><b>GAP RADAR <span>PRO</span></b><small>MARKET INTELLIGENCE TERMINAL</small></div></div>
+    <div class="top-actions"><span id="connection" class="status"><i></i> LOCAL READY</span><button id="installBtn" class="ghost hidden">INSTALL</button></div>
+  </header>
+  <nav class="tabs">
+    <button class="tab active" data-tab="radar">SIGNAL RADAR</button>
+    <button class="tab" data-tab="gaps">SAVED GAPS <em id="gapCount">0</em></button>
+    <button class="tab" data-tab="studio">SETUP STUDIO</button>
+    <button class="tab" data-tab="history">HISTORY</button>
+  </nav>
+  <main>
+    <section id="radar" class="panel active">
+      <div class="hero">
+        <div><div class="eyebrow">BINANCE USDⓈ-M FUTURES</div><h1>Find the <span>unfilled move.</span></h1><p>Progressive multi-timeframe scan · Local gap archive · Technical confluence ranking</p></div>
+        <button id="scanBtn" class="primary"><span>▶</span> SIGNAL</button>
+      </div>
+      <div class="stats">
+        <div class="stat"><small>MARKETS</small><b id="marketStat">—</b><span>Top USDT perpetuals</span></div>
+        <div class="stat"><small>ACTIVE GAPS</small><b id="activeStat">0</b><span>Saved on this device</span></div>
+        <div class="stat"><small>TIMEFRAMES</small><b>13</b><span>1m → 1w</span></div>
+        <div class="stat"><small>LAST SCAN</small><b id="lastScan">—</b><span>Local time</span></div>
+      </div>
+      <div class="progress-wrap hidden" id="progressWrap"><div class="progress-head"><b id="progressTitle">Preparing scan…</b><span id="progressPct">0%</span></div><div class="progress"><i id="progressBar"></i></div><p id="progressDetail">Loading Binance futures markets</p><button id="stopScan" class="text-btn">STOP SCAN</button></div>
+      <div class="section-head"><div><h2>TOP 50 OPPORTUNITIES</h2><p>Ranked by technical quality and 30-minute proximity score</p></div><button id="refreshMarkets" class="ghost">REFRESH MARKETS</button></div>
+      <div class="filters">
+        <select id="directionFilter"><option value="ALL">All directions</option><option>LONG</option><option>SHORT</option></select>
+        <select id="tfFilter"><option value="ALL">All timeframes</option></select>
+        <input id="searchFilter" placeholder="Search symbol…">
+      </div>
+      <div class="table-scroll"><table><thead><tr><th># / SYMBOL</th><th>DIR</th><th>TF</th><th>GAP ZONE</th><th>DISTANCE</th><th>TECH</th><th>30 MIN</th><th>STATUS</th></tr></thead><tbody id="opportunities"><tr><td colspan="8" class="empty">Press SIGNAL to start the first progressive scan.</td></tr></tbody></table></div>
+      <div class="note">Scores are ranking heuristics, not verified win probabilities. No trade is placed automatically.</div>
+    </section>
+
+    <section id="gaps" class="panel">
+      <div class="section-head"><div><div class="eyebrow">LOCAL ARCHIVE</div><h1>Saved gaps</h1><p>Unfilled zones remain stored between scans on this device.</p></div><button id="exportGaps" class="ghost">EXPORT JSON</button></div>
+      <div class="filters"><select id="gapStatus"><option value="ACTIVE">Active only</option><option value="ALL">All states</option><option value="PARTIAL">Partially filled</option><option value="FILLED">Filled</option></select><input id="gapSearch" placeholder="Search pair / timeframe…"></div>
+      <div id="gapCards" class="cards"></div>
+    </section>
+
+    <section id="studio" class="panel">
+      <div class="section-head"><div><div class="eyebrow">IMAGE RECOGNITION & SIGNAL EXPORT</div><h1>Setup Studio</h1><p>Upload your chart, review detected levels, then create exact text and a shareable chart image.</p></div></div>
+      <div class="studio-grid">
+        <div class="card upload-card">
+          <h3>01 / IMPORT CHART</h3>
+          <label class="dropzone" for="chartFile"><span class="upload-icon">＋</span><b>Choose screenshot</b><small>PNG, JPG or WEBP · stays on this device</small><img id="sourcePreview" alt="Uploaded chart preview" class="hidden"></label>
+          <input id="chartFile" type="file" accept="image/*" hidden>
+          <button id="readImage" class="secondary full">READ CHART WITH OCR</button>
+          <p class="micro">OCR is a helper, not an authority. Confirm every detected price manually. Unreadable values are never invented.</p>
+          <div id="ocrStatus" class="micro"></div>
+        </div>
+        <div class="card">
+          <h3>02 / VERIFY TRADE LEVELS</h3>
+          <div class="form-grid">
+            <label>SYMBOL<input id="symbol" placeholder="BTCUSDT"></label>
+            <label>DIRECTION<select id="direction"><option value="">Select</option><option>LONG</option><option>SHORT</option></select></label>
+            <label>TIMEFRAME<input id="timeframe" placeholder="5m"></label>
+            <label>ENTRY<input id="entry" inputmode="decimal" placeholder="61530.00"></label>
+            <label>TP1<input id="tp1" inputmode="decimal"></label>
+            <label>TP2<input id="tp2" inputmode="decimal"></label>
+            <label>TP3<input id="tp3" inputmode="decimal"></label>
+            <label>TP4<input id="tp4" inputmode="decimal"></label>
+            <label>TP5<input id="tp5" inputmode="decimal"></label>
+            <label>STOP LOSS<input id="sl" inputmode="decimal"></label>
+          </div>
+          <label class="wide-label">INVALIDATION CONDITION <input id="invalidation" placeholder="INVALID IF HIT TP3 BEFORE ENTRY"></label>
+          <button id="generateSignal" class="primary full">GENERATE SIGNAL & IMAGE</button>
+          <p id="validation" class="micro"></p>
+        </div>
+      </div>
+      <div id="resultArea" class="result-area hidden">
+        <div class="section-head"><div><h2>03 / GENERATED OUTPUT</h2><p>Copy text or save the 1536 × 933 PNG.</p></div></div>
+        <div class="output-grid"><div class="card"><h3>SIGNAL TEXT</h3><pre id="signalText"></pre><button id="copyText" class="secondary full">COPY SIGNAL TEXT</button></div><div class="card"><h3>CHART IMAGE · 1536 × 933</h3><img id="generatedPreview" class="generated-preview" alt="Generated trade chart"><div class="button-row"><button id="saveImage" class="primary">SAVE PNG</button><button id="copyImage" class="secondary">COPY IMAGE</button></div></div></div>
+      </div>
+    </section>
+
+    <section id="history" class="panel">
+      <div class="section-head"><div><div class="eyebrow">DEVICE STORAGE</div><h1>Signal history</h1><p>Previously generated setups saved locally.</p></div><button id="clearHistory" class="ghost danger-text">CLEAR HISTORY</button></div>
+      <div id="historyList" class="cards"></div>
+    </section>
+  </main>
+  <footer><span>GAP RADAR PRO V1.0</span><span>LOCAL-FIRST · NO API KEYS · NO AUTO-TRADING</span></footer>
+</div>
+<div id="toast" class="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="./app.js"></script>
+</body></html>
