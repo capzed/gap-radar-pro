@@ -14,18 +14,19 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 async function api(url){
  const path=url.replace("https://fapi.binance.com","");
  const hosts=["https://fapi.binance.com","https://fapi1.binance.com","https://fapi2.binance.com","https://fapi3.binance.com"];
- const controllers=[];
- try{
-  const requests=hosts.map(host=>{const c=new AbortController();controllers.push(c);return fetch(host+path,{signal:c.signal,cache:"no-store"}).then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()})});
-  const data=await Promise.any(requests);
-  controllers.forEach(c=>c.abort());
-  return data;
- }catch(e){
-  controllers.forEach(c=>c.abort());
+ const requests=hosts.map(host=>new Promise((resolve,reject)=>{
+  const controller=new AbortController();
+  const timer=setTimeout(()=>{controller.abort();reject(Error(host+" timeout after 9s"))},9000);
+  fetch(host+path,{signal:controller.signal,cache:"no-store"})
+   .then(r=>{if(!r.ok)throw Error("HTTP "+r.status);return r.json()})
+   .then(data=>{clearTimeout(timer);resolve(data)})
+   .catch(e=>{clearTimeout(timer);reject(e)});
+ }));
+ try{return await Promise.any(requests)}
+ catch(e){
   const reasons=e.errors||[];
-  const http=reasons.find(x=>String(x.message).includes("HTTP"));
-  if(http)throw Error("Binance endpoints unavailable ("+http.message+"). Check network/API access.");
-  throw Error("Cannot reach Binance Futures API from this browser. Check internet, DNS or network restrictions.");
+  const statuses=reasons.map(x=>x.message).join(" | ");
+  throw Error("BINANCE CONNECTION FAILED — "+(statuses||"All 4 endpoints timed out. Check your network or ISP restrictions."));
  }
 }
 async function loadMarkets(){$("marketStat").textContent="…";$("progressTitle").textContent="CONNECTING TO BINANCE";$("progressDetail").textContent="Loading futures contracts and 24h volumes";$("progressWrap").classList.remove("hidden");let a=await Promise.all([api(API+"/fapi/v1/exchangeInfo"),api(API+"/fapi/v1/ticker/24hr")]);if(!Array.isArray(a[0].symbols)||!Array.isArray(a[1]))throw Error("Unexpected Binance market response");let tv=new Map(a[1].map(x=>[x.symbol,+x.quoteVolume]));markets=a[0].symbols.filter(s=>s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&s.status==="TRADING"&&!STABLE.has(s.baseAsset)).map(s=>({symbol:s.symbol,volume:tv.get(s.symbol)||0})).sort((x,y)=>y.volume-x.volume).slice(0,50);$("marketStat").textContent=markets.length;if(!markets.length)throw Error("Binance returned no USDT perpetual markets")}
