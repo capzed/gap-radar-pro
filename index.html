@@ -17,7 +17,7 @@
     <div class="top-actions"><span id="connection" class="status"><i></i> LOCAL READY</span><button id="saveDatabase" class="secondary">SAVE</button><button id="installBtn" class="ghost hidden">INSTALL</button></div>
   </header>
   <nav class="tabs">
-    <button class="tab active" data-tab="radar">SIGNAL RADAR</button>
+    <button class="tab active" data-tab="radar">SCAN RADAR</button>
     <button class="tab" data-tab="gaps">SAVED LEVELS <em id="gapCount">0</em></button>
     <button class="tab" data-tab="studio">SETUP STUDIO</button>
     <button class="tab" data-tab="history">HISTORY</button>
@@ -26,8 +26,9 @@
     <section id="radar" class="panel active">
       <div class="hero">
         <div><div class="eyebrow">BINANCE USDⓈ-M FUTURES</div><h1>Find <span>TOP Levels.</span></h1><p>Ordered historical sync · Daily 24-hour refresh · Local archive</p></div>
-        <div class="signal-actions"><button id="scanBtn" class="primary"><span>▶</span> SIGNAL</button><div class="special-signal-row"><input id="specialSymbol" placeholder="COIN (e.g. ADA)" aria-label="Coin to analyze"><button id="specialScanBtn" class="secondary">✦ SPECIAL SIGNAL</button></div></div>
+        <div class="signal-actions"><button id="scanBtn" class="primary"><span>▶</span> SCAN</button><div class="special-signal-row"><input id="specialSymbol" placeholder="COIN (e.g. ADA)" aria-label="Coin to analyze"><button id="specialScanBtn" class="secondary">✦ SPÉCIAL SCAN</button></div></div>
       </div>
+      <div class="top-pick-action"><button id="topLevelsBtn" class="primary full">✦ FIND TOP 50 · NEXT 30 MIN</button><p class="note">Ranks saved active levels using 1h, 15m and 5m market structure, price action, volume, RSI, delta and momentum.</p></div>
       <div class="stats">
         <div class="stat"><small>MARKETS</small><b id="marketStat">—</b><span>Top USDT perpetuals</span></div>
         <div class="stat"><small>ACTIVE LEVELS</small><b id="activeStat">0</b><span>Saved on this device</span></div>
@@ -43,6 +44,7 @@
       </div>
       <div class="table-scroll"><table><thead><tr><th># / SYMBOL</th><th>DIR</th><th>TF</th><th>LEVEL ZONE</th><th>DISTANCE</th><th>TECH</th><th>30 MIN</th><th>STATUS</th></tr></thead><tbody id="opportunities"><tr><td colspan="8" class="empty">Press SIGNAL to start the ordered historical synchronization.</td></tr></tbody></table></div>
       <div class="note">Scores are ranking heuristics, not verified win probabilities. No trade is placed automatically.</div>
+      <section id="topLevelsArea" class="top-levels-area hidden"><div class="section-head"><div><h2>TOP 50 · NEXT 30 MIN</h2><p>Technical ranking from saved levels · select PREVIEW to build a setup</p></div></div><div class="table-scroll"><table><thead><tr><th># / SYMBOL</th><th>DIR</th><th>LEVEL TF</th><th>ENTRY</th><th>SCORE</th><th>1H / 15M / 5M</th><th>REASONS</th><th></th></tr></thead><tbody id="topLevelsRows"></tbody></table></div><div id="topPreview" class="top-preview hidden"></div></section>
     </section>
 
     <section id="gaps" class="panel">
@@ -77,18 +79,18 @@
             <label>STOP LOSS<input id="sl" inputmode="decimal"></label>
           </div>
           <label class="wide-label">INVALIDATION CONDITION <input id="invalidation" placeholder="INVALID IF HIT TP3 BEFORE ENTRY"></label>
-          <button id="generateSignal" class="primary full">GENERATE SIGNAL & IMAGE</button>
+          <button id="generateSignal" class="primary full">GENERATE SETUP & IMAGE</button>
           <p id="validation" class="micro"></p>
         </div>
       </div>
       <div id="resultArea" class="result-area hidden">
         <div class="section-head"><div><h2>03 / GENERATED OUTPUT</h2><p>Copy text or save the 1536 × 933 PNG.</p></div></div>
-        <div class="output-grid"><div class="card"><h3>SIGNAL TEXT</h3><pre id="signalText"></pre><button id="copyText" class="secondary full">COPY SIGNAL TEXT</button></div><div class="card"><h3>CHART IMAGE · 1536 × 933</h3><img id="generatedPreview" class="generated-preview" alt="Generated trade chart"><div class="button-row"><button id="saveImage" class="primary">SAVE PNG</button><button id="copyImage" class="secondary">COPY IMAGE</button></div></div></div>
+        <div class="output-grid"><div class="card"><h3>SETUP TEXT</h3><pre id="signalText"></pre><button id="copyText" class="secondary full">COPY SETUP TEXT</button></div><div class="card"><h3>CHART IMAGE · 1536 × 933</h3><img id="generatedPreview" class="generated-preview" alt="Generated trade chart"><div class="button-row"><button id="saveImage" class="primary">SAVE PNG</button><button id="copyImage" class="secondary">COPY IMAGE</button></div></div></div>
       </div>
     </section>
 
     <section id="history" class="panel">
-      <div class="section-head"><div><div class="eyebrow">DEVICE STORAGE</div><h1>Signal history</h1><p>Previously generated setups saved locally.</p></div><button id="clearHistory" class="ghost danger-text">CLEAR HISTORY</button></div>
+      <div class="section-head"><div><div class="eyebrow">DEVICE STORAGE</div><h1>Scan history</h1><p>Previously generated setups saved locally.</p></div><button id="clearHistory" class="ghost danger-text">CLEAR HISTORY</button></div>
       <div id="historyList" class="cards"></div>
     </section>
   </main>
