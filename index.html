@@ -46,7 +46,7 @@
     </section>
 
     <section id="gaps" class="panel">
-      <div class="section-head"><div><div class="eyebrow">LOCAL ARCHIVE</div><h1>Saved levels</h1><p>Levels are removed when a later wick touches the reference close/open level on the same timeframe.</p></div><button id="exportGaps" class="ghost">EXPORT JSON</button></div>
+      <div class="section-head"><div><div class="eyebrow">LOCAL ARCHIVE</div><h1>Saved levels</h1><p>Levels are removed when a later wick touches the reference close/open level on the same timeframe.</p></div><div class="button-row"><button id="exportGaps" class="ghost">EXPORT BACKUP</button><button id="importGaps" class="secondary">IMPORT BACKUP</button><input id="importGapsFile" type="file" accept="application/json,.json" hidden></div></div>
       <div class="filters"><select id="gapStatus"><option value="ACTIVE">Active only</option><option value="ALL">All states</option><option value="PARTIAL">Partially filled</option><option value="FILLED">Filled</option></select><input id="gapSearch" placeholder="Search pair or timeframe (e.g. BTC)…"><select id="gapSort"><option value="tf">Sort: TF importance</option><option value="distance">Sort: nearest price</option><option value="tech">Sort: technical score</option><option value="rank">Sort: overall score</option><option value="date">Sort: newest</option></select><select id="gapSortDir"><option value="desc">Descending</option><option value="asc">Ascending</option></select><button id="refreshDistances" class="ghost">UPDATE LIVE DISTANCES</button></div>
       <div id="gapCards" class="cards"></div>
     </section>
@@ -96,5 +96,5 @@
 </div>
 <div id="toast" class="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="./app.js?v=17"></script>
+<script src="./app.js?v=18"></script>
 </body></html>
