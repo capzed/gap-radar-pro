@@ -396,7 +396,7 @@ function normalizeOCRPrice(raw){
  return parts.length>1?(whole||"0")+"."+parts.slice(1).join(""):(whole||"0");
 }
 function ocrPriceCandidates(text){
- const re=/(?:0+[.,]\d{2,}|\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d{2,})/g;
+ const re=/(?:0+[.,]\d{2,}|\d{1,3}(?:\.\d{3})+,\d+|\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d{2,})/g;
  return (String(text).match(re)||[]).map(normalizeOCRPrice).filter(v=>Number.isFinite(Number(v))&&Number(v)>0)
 }
 function yellowBoxScore(canvas,box){
