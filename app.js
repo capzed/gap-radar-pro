@@ -425,9 +425,9 @@ async function readColorPriceTags(canvas){
    cx.drawImage(canvas,band.x0,band.y0,cw,ch,0,0,crop.width,crop.height);
    const whitelist=kind==="yellow"?"TP0123456789.": "SL0123456789.";
    const result=await Tesseract.recognize(crop,"eng",{tessedit_pageseg_mode:"6",tessedit_char_whitelist:whitelist});
-   const text=String(result.data.text||"").toUpperCase().replace(/\\s+/g," ");
+   const text=String(result.data.text||"").toUpperCase().replace(/\s+/g," ");
    const nums=ocrPriceCandidates(text);
-   const tpMatch=kind==="yellow"?text.match(/\\bTP\\s*0?([1-5])\\b/):null;
+   const tpMatch=kind==="yellow"?text.match(/\bTP\s*0?([1-5])\b/):null;
    const label=tpMatch?Number(tpMatch[1]):null;
    if(nums.length)out[kind].push({value:nums[nums.length-1],label,y:band.centerY,confidence:Number(result.data.confidence||0),raw:text});
   }
