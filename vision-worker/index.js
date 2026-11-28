@@ -36,9 +36,31 @@ export default {
     if (!env.GEMINI_API_KEY) return reply({ error: "AI service is not configured: missing GEMINI_API_KEY secret" }, 503);
     try {
       const body = await request.json();
-      const mimeType = String(body.mimeType || "");
-      const imageBase64 = String(body.imageBase64 || "");
-      if (!["image/png", "image/jpeg", "image/webp"].includes(mimeType)) return reply({ error: "Only PNG, JPEG and WEBP images are supported" }, 400);
+      let mimeType = String(body.mimeType || "");
+      let imageBase64 = String(body.imageBase64 || "");
+      if (body.chartUrl) {
+        let chart;
+        try { chart = new URL(String(body.chartUrl)); } catch { return reply({ error: "Invalid chart URL" }, 400); }
+        if (chart.protocol !== "https:" || !["thefreechart.com", "www.thefreechart.com"].includes(chart.hostname)) return reply({ error: "Only public HTTPS TheFreeChart share links are supported" }, 400);
+        const page = await fetch(chart.href, { headers: { "User-Agent": "Mozilla/5.0 (compatible; LeveL-Radar-PRO/1.0)", "Accept": "text/html" }, redirect: "follow" });
+        if (!page.ok) return reply({ error: "TheFreeChart page could not be opened (HTTP " + page.status + "). Try uploading a screenshot instead." }, 502);
+        const html = await page.text();
+        const meta = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]+content=["']([^"']+)["']/i) || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["'](?:og:image|twitter:image)["']/i);
+        if (!meta || !meta[1]) return reply({ error: "The shared page did not expose a preview image. The chart may be rendered dynamically; please upload a screenshot for now." }, 422);
+        const imageUrl = new URL(meta[1].replace(/&amp;/g, "&"), chart.href);
+        if (imageUrl.protocol !== "https:" || !["thefreechart.com", "www.thefreechart.com"].includes(imageUrl.hostname)) return reply({ error: "The chart preview image is hosted outside the supported TheFreeChart domain. Please upload a screenshot." }, 422);
+        const imageResponse = await fetch(imageUrl.href, { headers: { "User-Agent": "Mozilla/5.0", "Accept": "image/avif,image/webp,image/png,image/jpeg" } });
+        if (!imageResponse.ok) return reply({ error: "Could not download the chart preview image. Please upload a screenshot." }, 502);
+        const contentType = (imageResponse.headers.get("Content-Type") || "").split(";")[0].toLowerCase();
+        if (!["image/png", "image/jpeg", "image/webp"].includes(contentType)) return reply({ error: "The shared chart preview is not a supported image. Please upload a screenshot." }, 422);
+        const bytes = new Uint8Array(await imageResponse.arrayBuffer());
+        if (!bytes.length || bytes.length > 8 * 1024 * 1024) return reply({ error: "The chart preview image is empty or larger than 8 MB." }, 413);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        imageBase64 = btoa(binary);
+        mimeType = contentType;
+      }
+      if (!["image/png", "image/jpeg", "image/webp"].includes(mimeType)) return reply({ error: "Upload a PNG, JPEG or WEBP image, or provide a supported TheFreeChart share link." }, 400);
       if (!imageBase64 || imageBase64.length > 11_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) return reply({ error: "Invalid image payload or image exceeds 8 MB" }, 413);
       const prompt = `You are a precise trading-chart visual data extractor. Inspect the attached screenshot itself; do not use OCR assumptions or infer missing prices.
 Return ONLY valid JSON with this exact shape:
