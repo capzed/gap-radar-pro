@@ -441,7 +441,7 @@ function manualGenerate(){
  if(!/^[A-Z0-9]{2,20}$/.test(symbol))bad.push("valid symbol");
  if(!dir)bad.push("direction");
  if(!entry||!Number.isFinite(Number(cleanLevel(entry))))bad.push("valid ENTRY");
- if(!rawTps[0]||!rawTps[1])bad.push("TP1 and TP2");
+ if(rawTps.slice(0,4).some(x=>!x))bad.push("TP1, TP2, TP3 and TP4");
  if(!sl||!Number.isFinite(Number(cleanLevel(sl))))bad.push("valid SL");
  for(let i=0;i<rawTps.length;i++){
   if(rawTps[i]&&!Number.isFinite(Number(cleanLevel(rawTps[i]))))bad.push("valid TP"+(i+1));
