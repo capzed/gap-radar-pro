@@ -345,7 +345,7 @@ async function studySavedLevel(id){
  target.classList.remove("hidden");target.innerHTML="<p class='micro'>STUDY IN PROGRESS · FETCHING LIVE PRICE AND 1H / 15M / 5M CONFLUENCE…</p>";
  try{
   const price=await livePriceFor(g.symbol),dir=price>Number(g.fillLevel)?"LONG":"SHORT";
-  const [h1,m15,m5]=await Promise.all(["1h","15m","5m"].map(tf=>getAnalysis(g.symbol,tf,dir)));
+  const [h1,m15,m5]=await Promise.all(["1h","15m","5m"].map(tf=>getAnalysis(g.symbol,tf,"LONG")));
   const analyses=[{tf:"1H",a:analyzeCandlesForDirection(h1,dir)},{tf:"15M",a:analyzeCandlesForDirection(m15,dir)},{tf:"5M",a:analyzeCandlesForDirection(m5,dir)}];
   const multi=Math.round(analyses[0].a.score*.4+analyses[1].a.score*.35+analyses[2].a.score*.25);
   const distance=Math.abs(price-Number(g.fillLevel))/price*100;
