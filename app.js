@@ -422,14 +422,11 @@ function parseOCRResult(data,canvas){
  const entry=Number($("entry").value);
  yellow.sort((a,b)=>Number.isFinite(entry)?Math.abs(Number(a.value)-entry)-Math.abs(Number(b.value)-entry):a.y-b.y);
  const seen=new Set();
- for(const item of yellow){
-  if(seen.has(item.value))continue;seen.add(item.value);
-  for(let i=1;i<=5;i++){const key="tp"+i";if(!$ (key)){}}
- }
  let next=1;
  for(const item of yellow){
-  if(seen.has("used:"+item.value))continue;
-  seen.add("used:"+item.value);
+  if(seen.has(item.value))continue;
+  seen.add(item.value);
+  if([1,2,3,4,5].some(i=>$("tp"+i).value.trim()===item.value))continue;
   while(next<=5&&$("tp"+next).value.trim())next++;
   if(next>5)break;
   if(item.confidence>=32){$("tp"+next).value=item.value;assignments["tp"+next]=item.confidence;next++}
