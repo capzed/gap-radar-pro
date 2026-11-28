@@ -520,7 +520,7 @@ function parseOCRResult(data,canvas){
   const found=[];lines.forEach((line,index)=>{if(re.test(line.text)){let nums=ocrPriceCandidates(line.text);if(!nums.length&&lines[index+1]&&Math.abs((lines[index+1].box.y0||0)-(line.box.y1||0))<100)nums=ocrPriceCandidates(lines[index+1].text);if(nums.length)found.push({value:nums[nums.length-1],confidence:line.confidence,score:line.confidence+25})}});
   choose(key,found);
  }
- // Yellow target prices are assigned only by the TP number printed in the same yellow tag.
+ // TP labels and colored price boxes are matched by their vertical Y alignment.
  return {lines:lines.length,assignments,full};
 }
 function makeOCRVariants(file){
@@ -532,7 +532,7 @@ async function readImage(){
  const manualKeys=new Set(["entry","tp1","tp2","tp3","tp4","tp5","sl","direction"].filter(k=>$(k).value.trim()));
  try{const variants=await makeOCRVariants(sourceImage),foundKeys=new Set();let lineCount=0;
   for(let i=0;i<variants.length;i++){$("ocrStatus").textContent="Reading "+variants[i].name+" · pass "+(i+1)+"/"+variants.length;const result=await Tesseract.recognize(variants[i].canvas,"eng",{logger:m=>{if(m.status==="recognizing text")$("ocrStatus").textContent=variants[i].name+" · "+Math.round(m.progress*100)+"%"}});const parsed=parseOCRResult(result.data,variants[i].canvas);lineCount=Math.max(lineCount,parsed.lines);Object.keys(parsed.assignments).forEach(k=>foundKeys.add(k))}
-  $("ocrStatus").textContent="Isolating colored price tags · yellow targets / red stop / green live price…";
+  $("ocrStatus").textContent="Matching TP labels to their price boxes and locating the red stop…";
   const tags=await readColorPriceTags(variants[4].canvas);
   const redTags=await readRedPriceTags(variants[3].canvas);
   if(redTags.length)tags.red=redTags;
@@ -546,7 +546,7 @@ async function readImage(){
    if(!t.value||!Number.isFinite(Number(t.value)))continue;
    $(key).value=t.value;assigned.add(key);foundKeys.add(key);
   }
-  const labels=["entry","tp1","tp2","tp3","tp4","tp5","sl"].filter(k=>foundKeys.has(k));$("ocrStatus").textContent="Chart analysis complete · "+tags.yellow.length+" yellow target tags · "+tags.red.length+" red stop tag(s) · "+tags.green.length+" live price tag(s). Detected: "+labels.map(k=>k.toUpperCase()).join(", ")+". Verify values against the chart.";say(foundKeys.size?"OCR extracted "+foundKeys.size+" chart fields":"No reliable colored price tags found")
+  const labels=["entry","tp1","tp2","tp3","tp4","tp5","sl"].filter(k=>foundKeys.has(k));$("ocrStatus").textContent="Chart analysis complete · "+tags.yellow.length+" TP label(s) matched to price boxes · "+tags.red.length+" red stop tag(s). Detected: "+labels.map(k=>k.toUpperCase()).join(", ")+". Verify values against the chart.";say(foundKeys.size?"OCR extracted "+foundKeys.size+" chart fields":"No reliable colored price tags found")
  }catch(e){$("ocrStatus").textContent="OCR failed: "+e.message+". Enter values manually."}finally{$("readImage").disabled=false}
 }
 function values(){return{symbol:$("symbol").value.trim().toUpperCase(),dir:$("direction").value,entry:$("entry").value.trim(),sl:$("sl").value.trim(),tps:[1,2,3,4,5].map(i=>$("tp"+i).value.trim()).filter(Boolean)}}
