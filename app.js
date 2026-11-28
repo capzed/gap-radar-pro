@@ -467,6 +467,13 @@ async function readColorPriceTags(canvas){
   if(m)labels.push({kind:"tp",label:Number(m[1]),box:w.box,confidence:w.confidence});
   if(/^SL$|^STOPLOSS?$/.test(token))labels.push({kind:"sl",box:w.box,confidence:w.confidence});
  }
+ const labelLines=result.data.lines||[];
+ for(const line of labelLines){
+  const box=line.bbox||{},txt=String(line.text||"").trim(),m=txt.toUpperCase().replace(/[^A-Z0-9]/g," ").match(/\\bTP\\s*0?([1-5])\\b/);
+  if(!m||!(box.x1>box.x0&&box.y1>box.y0))continue;
+  const label=Number(m[1]),cy=center(box);
+  if(!labels.some(x=>x.kind==="tp"&&x.label===label&&Math.abs(center(x.box)-cy)<Math.max(8,height(box)*.5)))labels.push({kind:"tp",label,box,confidence:Number(line.confidence||0)});
+ }
  const prices=[];
  for(const w of words){
   const nums=ocrPriceCandidates(w.text);
@@ -476,6 +483,13 @@ async function readColorPriceTags(canvas){
   const value=nums[0].replace(/^0+(?=0*\.)/,"0");
   if(targetScore>=.025)prices.push({value,box:w.box,confidence:w.confidence,colorScore:targetScore});
   if(colors.red>=.025)prices.push({value,box:w.box,confidence:w.confidence,colorScore:colors.red,red:true});
+ }
+ for(const line of labelLines){
+  const box=line.bbox||{},nums=ocrPriceCandidates(line.text||"");
+  if(!nums.length||!(box.x1>box.x0&&box.y1>box.y0))continue;
+  const colors=tagColorScores(canvas,box),score=Math.max(colors.yellow,colors.green),cy=center(box);
+  if(score>=.018&&!prices.some(p=>p.value===nums[0]&&Math.abs(center(p.box)-cy)<4))prices.push({value:nums[0],box,confidence:Number(line.confidence||0),colorScore:score});
+  if(colors.red>=.018&&!prices.some(p=>p.red&&p.value===nums[0]&&Math.abs(center(p.box)-cy)<4))prices.push({value:nums[0],box,confidence:Number(line.confidence||0),colorScore:colors.red,red:true});
  }
  for(const label of labels){
   const candidates=prices.filter(p=>{
