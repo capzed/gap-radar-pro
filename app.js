@@ -419,10 +419,17 @@ async function readColorPriceTags(canvas){
  const out={yellow:[],red:[],green:[]};
  for(const kind of ["yellow","red","green"]){
   for(const band of detectColorBands(canvas,kind)){
-   const crop=document.createElement("canvas"),cw=band.x1-band.x0,ch=band.y1-band.y0,scale=3;
-   crop.width=cw*scale;crop.height=ch*scale;crop.getContext("2d").drawImage(canvas,band.x0,band.y0,cw,ch,0,0,crop.width,crop.height);
-   const result=await Tesseract.recognize(crop,"eng",{tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789."});
-   const nums=ocrPriceCandidates(result.data.text);if(nums.length)out[kind].push({value:nums[nums.length-1],y:band.centerY,confidence:Number(result.data.confidence||0)});
+   const crop=document.createElement("canvas"),cw=band.x1-band.x0,ch=band.y1-band.y0,scale=4;
+   crop.width=cw*scale;crop.height=ch*scale;
+   const cx=crop.getContext("2d");cx.imageSmoothingEnabled=false;
+   cx.drawImage(canvas,band.x0,band.y0,cw,ch,0,0,crop.width,crop.height);
+   const whitelist=kind==="yellow"?"TP0123456789.": "SL0123456789.";
+   const result=await Tesseract.recognize(crop,"eng",{tessedit_pageseg_mode:"6",tessedit_char_whitelist:whitelist});
+   const text=String(result.data.text||"").toUpperCase().replace(/\\s+/g," ");
+   const nums=ocrPriceCandidates(text);
+   const tpMatch=kind==="yellow"?text.match(/\\bTP\\s*0?([1-5])\\b/):null;
+   const label=tpMatch?Number(tpMatch[1]):null;
+   if(nums.length)out[kind].push({value:nums[nums.length-1],label,y:band.centerY,confidence:Number(result.data.confidence||0),raw:text});
   }
  }
  return out;
@@ -443,25 +450,8 @@ function parseOCRResult(data,canvas){
   const found=[];lines.forEach((line,index)=>{if(re.test(line.text)){let nums=ocrPriceCandidates(line.text);if(!nums.length&&lines[index+1]&&Math.abs((lines[index+1].box.y0||0)-(line.box.y1||0))<100)nums=ocrPriceCandidates(lines[index+1].text);if(nums.length)found.push({value:nums[nums.length-1],confidence:line.confidence,score:line.confidence+25})}});
   choose(key,found);
  }
- // TradingView-style target labels can contain only a price: detect the yellow label behind the OCR line.
- const yellow=[];
- lines.forEach(line=>{
-  const nums=ocrPriceCandidates(line.text),color=yellowBoxScore(canvas,line.box);
-  if(nums.length&&line.confidence>=32&&color>=.025)yellow.push({value:nums[nums.length-1],confidence:line.confidence,score:line.confidence+Math.min(35,color*500),y:((line.box.y0||0)+(line.box.y1||0))/2});
- });
- const entry=Number($("entry").value);
- yellow.sort((a,b)=>Number.isFinite(entry)?Math.abs(Number(a.value)-entry)-Math.abs(Number(b.value)-entry):a.y-b.y);
- const seen=new Set();
- let next=1;
- for(const item of yellow){
-  if(seen.has(item.value))continue;
-  seen.add(item.value);
-  if([1,2,3,4,5].some(i=>$("tp"+i).value.trim()===item.value))continue;
-  while(next<=5&&$("tp"+next).value.trim())next++;
-  if(next>5)break;
-  if(item.confidence>=32){$("tp"+next).value=item.value;assignments["tp"+next]=item.confidence;next++}
- }
- return {lines:lines.length,assignments,full,yellowCandidates:yellow.length};
+ // Yellow target prices are assigned only by the TP number printed in the same yellow tag.
+ return {lines:lines.length,assignments,full};
 }
 function makeOCRVariants(file){
  return new Promise((resolve,reject)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{try{const w=img.naturalWidth,h=img.naturalHeight,variants=[];const make=(sx,sy,sw,sh,name,preserveColor=false)=>{const scale=Math.min(3,Math.max(1.5,2400/Math.max(sw,sh))),cv=document.createElement("canvas");cv.width=Math.round(sw*scale);cv.height=Math.round(sh*scale);const cx=cv.getContext("2d",{willReadFrequently:true});cx.drawImage(img,sx,sy,sw,sh,0,0,cv.width,cv.height);if(!preserveColor){const im=cx.getImageData(0,0,cv.width,cv.height),d=im.data;for(let i=0;i<d.length;i+=4){const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2],v=Math.max(0,Math.min(255,(gray-118)*1.65+128));d[i]=d[i+1]=d[i+2]=v}cx.putImageData(im,0,0)}variants.push({name,canvas:cv})};make(0,0,w,h,"full enhanced");make(Math.floor(w*.52),0,w-Math.floor(w*.52),h,"right price labels");make(Math.floor(w*.28),0,w-Math.floor(w*.28),h,"chart and right labels");make(Math.floor(w*.58),0,w-Math.floor(w*.58),h,"yellow target labels color",true);URL.revokeObjectURL(url);resolve(variants)}catch(e){URL.revokeObjectURL(url);reject(e)}};img.onerror=()=>{URL.revokeObjectURL(url);reject(Error("Cannot decode chart image"))};img.src=url})
@@ -476,13 +466,15 @@ async function readImage(){
   const tags=await readColorPriceTags(variants[3].canvas);
   const direction=$("direction").value,entry=Number(cleanLevel($("entry").value));
   if(tags.red.length&&!manualKeys.has("sl")){$("sl").value=tags.red.sort((a,b)=>b.confidence-a.confidence)[0].value;foundKeys.add("sl")}
-  let targets=tags.yellow.slice();
-  if(Number.isFinite(entry)&&$("entry").value.trim())targets.sort((a,b)=>Math.abs(Number(a.value)-entry)-Math.abs(Number(b.value)-entry));
-  else if(direction==="LONG")targets.sort((a,b)=>Number(a.value)-Number(b.value));
-  else if(direction==="SHORT")targets.sort((a,b)=>Number(b.value)-Number(a.value));
-  else targets.sort((a,b)=>b.y-a.y);
-  const unique=[];for(const t of targets)if(!unique.some(x=>x.value===t.value)&&![1,2,3,4,5].some(i=>manualKeys.has("tp"+i)&&$("tp"+i).value.trim()===t.value))unique.push(t);
-  let next=1;for(const t of unique){while(next<=5&&manualKeys.has("tp"+next))next++;if(next>5)break;$("tp"+next).value=t.value;foundKeys.add("tp"+next);next++}
+  // Preserve the TP identity: the number and price must come from the same yellow label.
+  const assigned=new Set();
+  for(const t of tags.yellow){
+   if(!t.label||t.label<1||t.label>5)continue;
+   const key="tp"+t.label;
+   if(manualKeys.has(key)||assigned.has(key))continue;
+   if(!t.value||!Number.isFinite(Number(t.value)))continue;
+   $(key).value=t.value;assigned.add(key);foundKeys.add(key);
+  }
   if(tags.green.length){const live=tags.green.sort((a,b)=>b.confidence-a.confidence)[0].value;if($("entry").value.trim()&&Number.isFinite(entry)&&Number(live)!==entry&&!manualKeys.has("direction")){$("direction").value=Number(live)>entry?"LONG":"SHORT";foundKeys.add("direction")}}
   const labels=["entry","tp1","tp2","tp3","tp4","tp5","sl"].filter(k=>foundKeys.has(k));$("ocrStatus").textContent="Chart analysis complete · "+tags.yellow.length+" yellow target tags · "+tags.red.length+" red stop tag(s) · "+tags.green.length+" live price tag(s). Detected: "+labels.map(k=>k.toUpperCase()).join(", ")+". Verify values against the chart.";say(foundKeys.size?"OCR extracted "+foundKeys.size+" chart fields":"No reliable colored price tags found")
  }catch(e){$("ocrStatus").textContent="OCR failed: "+e.message+". Enter values manually."}finally{$("readImage").disabled=false}
@@ -494,6 +486,6 @@ function validate(){let v=values(),bad=[];if(!v.symbol)bad.push("symbol");if(!v.
 async function draw(v){let c=document.createElement("canvas");c.width=1536;c.height=933;let x=c.getContext("2d"),all=[+v.entry,+v.sl,...v.tps.map(Number)],mi=Math.min(...all),ma=Math.max(...all),pad=(ma-mi)*.13||1,lo=mi-pad,hi=ma+pad,top=140,bottom=820,left=110,right=1390,py=n=>bottom-(n-lo)/(hi-lo)*(bottom-top);x.fillStyle="#081329";x.fillRect(0,0,1536,933);x.fillStyle="#e9f0ff";x.font="bold 30px Arial";x.fillText(v.symbol+" · "+($("timeframe").value||"TRADE SETUP")+" · LeveL Radar PRO",55,60);x.fillStyle="#8ea1bd";x.font="18px Arial";x.fillText(v.dir+" POSITION | ENTRY "+fmt(v.entry),55,94);let ye=py(+v.entry),ys=py(+v.sl);x.fillStyle="#301b31";x.fillRect(left,Math.min(ye,ys),right-left,Math.abs(ys-ye));x.fillStyle="#103c37";let yt=py(+v.tps[v.tps.length-1]);x.fillRect(left,Math.min(ye,yt),right-left,Math.abs(ye-yt));function line(y,col,label,val){x.strokeStyle=col;x.lineWidth=2;x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke();x.fillStyle=col;x.font="bold 20px Arial";x.fillText(label,650,y-9);x.fillText(fmt(val),right+12,y+7)}line(ye,"#c9d7eb","ENTRY",+v.entry);v.tps.forEach((n,i)=>line(py(+n),"#f4dc4e","TP"+(i+1),+n));line(ys,"#ff405f","SL",+v.sl);x.strokeStyle="#283b5a";for(let i=0;i<=8;i++){let y=top+(bottom-top)*i/8;x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke()}x.fillStyle="#8395b2";x.font="15px Arial";x.fillText("LeveL Radar PRO · GENERATED LEVEL MAP · VERIFY BEFORE SHARING",55,890);return new Promise(ok=>c.toBlob(ok,"image/png"))}
 async function generate(){if(sourceImage&&[1,2].filter(i=>$("tp"+i).value.trim()).length<2)await readImage();if(!validate())return;let v=values();png=await draw(v);$("generatedPreview").src=URL.createObjectURL(png);$("signalText").textContent=signalText(v);$("resultArea").classList.remove("hidden");state.history.push({symbol:v.symbol,direction:v.dir,timeframe:$("timeframe").value,entry:v.entry,sl:v.sl,tpCount:v.tps.length,createdAt:Date.now()});await put("history",state.history);renderHistory();say("Setup and PNG generated")}
 function bind(){document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>tab(b.dataset.tab)));$("scanBtn").addEventListener("click",scan);$("topLevelsBtn").addEventListener("click",findTopLevels);$("specialScanBtn").addEventListener("click",specialScan);$("specialSymbol").addEventListener("keydown",e=>{if(e.key==="Enter")specialScan()});$("refreshDistances").addEventListener("click",refreshLiveDistances);$("saveDatabase").addEventListener("click",()=>saveDatabase().catch(e=>say("Save failed: "+e.message)));$("stopScan").addEventListener("click",()=>stop=true);["directionFilter","tfFilter","searchFilter"].forEach(id=>$(id).addEventListener("input",renderRadar));["gapStatus","gapSearch","gapSortDir"].forEach(id=>$(id).addEventListener("input",renderGaps));$("gapSort").addEventListener("change",()=>{$("gapSortDir").value=$("gapSort").value==="distance"?"asc":"desc";renderGaps()});$("refreshMarkets").addEventListener("click",()=>loadMarkets().then(()=>say("Markets refreshed")).catch(e=>say(e.message)));$("chartFile").addEventListener("change",e=>{let f=e.target.files[0];if(!f)return;sourceImage=f;$("sourcePreview").src=URL.createObjectURL(f);$("sourcePreview").classList.remove("hidden");$("ocrStatus").textContent="Image loaded. Automatic TP detection starting…";readImage()});$("readImage").addEventListener("click",readImage);$("generateSignal").addEventListener("click",generate);$("copyText").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("signalText").textContent);say("Setup copied")}catch(e){say("Select and copy the text")}});$("saveImage").addEventListener("click",()=>{if(!png)return;let a=document.createElement("a");a.href=URL.createObjectURL(png);a.download=$("symbol").value+"_"+$("direction").value+"_setup.png";a.click()});$("copyImage").addEventListener("click",async()=>{try{await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);say("Image copied")}catch(e){say("Save PNG, then share from gallery")}});$("exportGaps").addEventListener("click",exportLevelsBackup);$("importGaps").addEventListener("click",()=>$("importGapsFile").click());$("importGapsFile").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{await importLevelsBackup(f)}catch(err){say("Import failed: "+err.message)}finally{e.target.value=""}});$("clearHistory").addEventListener("click",async()=>{if(confirm("Delete locally saved signal history?")){state.history=[];await put("history",[]);renderHistory()}});TF.forEach(tf=>{let o=document.createElement("option");o.value=tf;o.textContent=tf;$("tfFilter").append(o)})}
-async function init(){bind();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js?v=33").catch(e=>console.warn("Service worker",e));try{dbReady=openDB();await dbReady;await restoreLocalSnapshotIfNeeded();state.gaps=await get("gaps")||[];state.gaps.forEach(g=>{if(!g.gapDirection)g.gapDirection=g.direction});state.history=await get("history")||[];let last=await get("lastScan");if(last)$("lastScan").textContent=new Date(last).toLocaleTimeString();state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);render();$("connection").innerHTML="<i></i> LOCAL STORAGE READY";refreshLiveDistances();}catch(e){$("connection").textContent="STORAGE ERROR";console.error("Initialization failed",e);say("Database error: "+(e.message||"reload the app"))}}
+async function init(){bind();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js?v=35").catch(e=>console.warn("Service worker",e));try{dbReady=openDB();await dbReady;await restoreLocalSnapshotIfNeeded();state.gaps=await get("gaps")||[];state.gaps.forEach(g=>{if(!g.gapDirection)g.gapDirection=g.direction});state.history=await get("history")||[];let last=await get("lastScan");if(last)$("lastScan").textContent=new Date(last).toLocaleTimeString();state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);render();$("connection").innerHTML="<i></i> LOCAL STORAGE READY";refreshLiveDistances();}catch(e){$("connection").textContent="STORAGE ERROR";console.error("Initialization failed",e);say("Database error: "+(e.message||"reload the app"))}}
 let deferred;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("installBtn").classList.remove("hidden")});$("installBtn").addEventListener("click",()=>{if(deferred){deferred.prompt();deferred=null}});init();
 })();
