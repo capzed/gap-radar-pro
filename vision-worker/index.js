@@ -60,19 +60,33 @@ Rules:
 - If a label or its price is obscured, clipped, or ambiguous, set that field to null and include its label in uncertain_fields.
 - Entry is intentionally not extracted; do not return one.
 - Ignore unrelated axis prices, candles, indicator values and prices not inside the matching colored boxes.`;
-      const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY);
-      const upstream = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 1200 }
-        })
-      });
-      const data = await upstream.json().catch(() => ({}));
-      if (!upstream.ok) {
-        const message = upstream.status === 429 ? "Gemini free-tier rate limit reached. Please wait and retry." : (data.error && data.error.message) || ("Gemini API error " + upstream.status);
-        return reply({ error: message }, upstream.status === 429 ? 429 : 502);
+      const modelsToTry = [MODEL, "gemini-3.5-flash-lite"];
+      let upstream = null;
+      let data = {};
+      let lastError = "";
+      for (const model of modelsToTry) {
+        const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY);
+        try {
+          upstream = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }],
+              generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 1200 }
+            })
+          });
+          data = await upstream.json().catch(() => ({}));
+          if (upstream.ok) break;
+          lastError = (data.error && data.error.message) || ("Gemini API error " + upstream.status);
+          if (![429, 500, 502, 503, 504].includes(upstream.status)) break;
+        } catch (err) {
+          lastError = err?.message || "Gemini network error";
+        }
+      }
+      if (!upstream || !upstream.ok) {
+        const status = upstream?.status === 429 ? 429 : 502;
+        const message = lastError || "Gemini vision models are temporarily unavailable. Please retry shortly.";
+        return reply({ error: "All vision models are temporarily unavailable: " + message }, status);
       }
       const raw = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
       let parsed;
