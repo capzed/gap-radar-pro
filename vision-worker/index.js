@@ -1,4 +1,4 @@
-const MODEL = "gemini-2.5-flash";
+const MODEL = "gemini-3.8-flash";
 const ALLOWED_ORIGIN = "https://capzed.github.io";
 const requestBuckets = new Map();
 const cors = {
