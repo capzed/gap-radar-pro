@@ -1,6 +1,6 @@
 (() => {
 "use strict";
-const TF=["1M","1w","1d","4h","1h","15m","5m","3m","1m"], API="https://fapi.binance.com", VISION_API_URL="https://YOUR-WORKER-SUBDOMAIN.workers.dev", $=id=>document.getElementById(id);
+const TF=["1M","1w","1d","4h","1h","15m","5m","3m","1m"], API="https://fapi.binance.com", VISION_API_URL="https://level-radar-vision.sadoukianis.workers.dev", $=id=>document.getElementById(id);
 const STAGES=[{tf:"1M",count:50},{tf:"1w",count:50},{tf:"1d",count:50},{tf:"4h",count:50},{tf:"1h",count:50},{tf:"15m",count:50},{tf:"5m",count:50},{tf:"3m",count:20},{tf:"1m",count:20}];
 const STABLE=new Set(["USDT","USDC","BUSD","FDUSD","TUSD","USDP","DAI","USDE","UST","USTC","USDS","EUR","TRY","BRL","GBP","AUD"]);
 let db, dbReady, markets=[], running=false, stop=false, sourceImage=null, png=null, apiQueue=Promise.resolve(), lastApiStart=0;
