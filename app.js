@@ -397,6 +397,36 @@ function yellowBoxScore(canvas,box){
  for(let i=0;i<data.length;i+=4){const r=data[i],g=data[i+1],b=data[i+2];if(r>150&&g>125&&b<145&&r>=g*.88&&g>b*1.12)yellow++}
  return yellow/Math.max(1,total);
 }
+function detectColorBands(canvas,kind){
+ if(!canvas)return [];
+ const ctx=canvas.getContext("2d",{willReadFrequently:true}),w=canvas.width,h=canvas.height,xStart=Math.floor(w*.90),rw=w-xStart;
+ const d=ctx.getImageData(xStart,0,rw,h).data,rows=[];
+ const match=(r,g,b)=>kind==="yellow"?(r>170&&g>120&&b<130&&r>g*1.05&&g>b*1.35):kind==="red"?(r>150&&g<100&&b<120&&r>g*1.5):(g>85&&g>r*1.25&&g>b*1.08&&r<150);
+ for(let y=0;y<h;y++){let count=0;for(let x=0;x<rw;x++){let i=(y*rw+x)*4;if(match(d[i],d[i+1],d[i+2]))count++}rows.push(count)}
+ const threshold=Math.max(18,Math.floor(rw*.10)),groups=[];let start=-1,last=-1;
+ for(let y=0;y<h;y++){if(rows[y]>=threshold){if(start<0)start=y;last=y}else if(start>=0&&y-last>2){if(last-start+1>=8)groups.push([start,last]);start=-1}}
+ if(start>=0&&last-start+1>=8)groups.push([start,last]);
+ return groups.map(([y0,y1])=>{
+  const colCounts=new Uint16Array(rw);for(let y=y0;y<=y1;y++)for(let x=0;x<rw;x++){let i=(y*rw+x)*4;if(match(d[i],d[i+1],d[i+2]))colCounts[x]++}
+  const minCount=Math.max(3,Math.floor((y1-y0+1)*.28));let xs=[];for(let x=0;x<rw;x++)if(colCounts[x]>=minCount)xs.push(x);
+  if(!xs.length)return null;
+  const x0=Math.max(0,Math.min(...xs)-4)+xStart,x1=Math.min(w,Math.max(...xs)+5)+xStart;
+  if(x1-x0<24)return null;
+  return {x0,y0:Math.max(0,y0-4),x1,y1:Math.min(h,y1+5),centerY:(y0+y1)/2};
+ }).filter(Boolean);
+}
+async function readColorPriceTags(canvas){
+ const out={yellow:[],red:[],green:[]};
+ for(const kind of ["yellow","red","green"]){
+  for(const band of detectColorBands(canvas,kind)){
+   const crop=document.createElement("canvas"),cw=band.x1-band.x0,ch=band.y1-band.y0,scale=3;
+   crop.width=cw*scale;crop.height=ch*scale;crop.getContext("2d").drawImage(canvas,band.x0,band.y0,cw,ch,0,0,crop.width,crop.height);
+   const result=await Tesseract.recognize(crop,"eng",{tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789."});
+   const nums=ocrPriceCandidates(result.data.text);if(nums.length)out[kind].push({value:nums[nums.length-1],y:band.centerY,confidence:Number(result.data.confidence||0)});
+  }
+ }
+ return out;
+}
 function parseOCRResult(data,canvas){
  const lines=(data.lines||[]).map(line=>({text:String(line.text||"").trim(),confidence:Number(line.confidence||0),box:line.bbox||{x0:0,x1:0,y0:0,y1:0}})).filter(x=>x.text);
  const full=lines.map(x=>x.text).join("\n"),upper=full.toUpperCase();
@@ -441,7 +471,19 @@ async function readImage(){
  $("readImage").disabled=true;$("ocrStatus").textContent="Enhancing chart and locating price labels…";
  try{const variants=await makeOCRVariants(sourceImage),foundKeys=new Set();let lineCount=0;
   for(let i=0;i<variants.length;i++){$("ocrStatus").textContent="Reading "+variants[i].name+" · pass "+(i+1)+"/"+variants.length;const result=await Tesseract.recognize(variants[i].canvas,"eng",{logger:m=>{if(m.status==="recognizing text")$("ocrStatus").textContent=variants[i].name+" · "+Math.round(m.progress*100)+"%"}});const parsed=parseOCRResult(result.data,variants[i].canvas);lineCount=Math.max(lineCount,parsed.lines);Object.keys(parsed.assignments).forEach(k=>foundKeys.add(k))}
-  const labels=["entry","tp1","tp2","tp3","tp4","tp5","sl"].filter(k=>foundKeys.has(k));$("ocrStatus").textContent="Multi-pass OCR complete · "+foundKeys.size+" labelled prices found ("+labels.map(k=>k.toUpperCase()).join(", ")+"). Verify every digit against the original chart; unreadable values remain blank.";say(foundKeys.size?"OCR extracted "+foundKeys.size+" labelled levels":"No reliable labelled prices found")
+  $("ocrStatus").textContent="Isolating colored price tags · yellow targets / red stop / green live price…";
+  const tags=await readColorPriceTags(variants[3].canvas);
+  const direction=$("direction").value,entry=Number(cleanLevel($("entry").value));
+  if(tags.red.length&&!$("sl").value.trim()){$("sl").value=tags.red.sort((a,b)=>b.confidence-a.confidence)[0].value;foundKeys.add("sl")}
+  let targets=tags.yellow.slice();
+  if(Number.isFinite(entry)&&$("entry").value.trim())targets.sort((a,b)=>Math.abs(Number(a.value)-entry)-Math.abs(Number(b.value)-entry));
+  else if(direction==="LONG")targets.sort((a,b)=>Number(a.value)-Number(b.value));
+  else if(direction==="SHORT")targets.sort((a,b)=>Number(b.value)-Number(a.value));
+  else targets.sort((a,b)=>b.y-a.y);
+  const unique=[];for(const t of targets)if(!unique.some(x=>x.value===t.value))unique.push(t);
+  let next=1;for(const t of unique){while(next<=5&&$("tp"+next).value.trim())next++;if(next>5)break;$("tp"+next).value=t.value;foundKeys.add("tp"+next);next++}
+  if(tags.green.length){const live=tags.green.sort((a,b)=>b.confidence-a.confidence)[0].value;if($("entry").value.trim()&&Number.isFinite(entry)&&Number(live)!==entry){$("direction").value=Number(live)>entry?"LONG":"SHORT";foundKeys.add("direction")}}
+  const labels=["entry","tp1","tp2","tp3","tp4","tp5","sl"].filter(k=>foundKeys.has(k));$("ocrStatus").textContent="Chart analysis complete · "+tags.yellow.length+" yellow target tags · "+tags.red.length+" red stop tag(s) · "+tags.green.length+" live price tag(s). Detected: "+labels.map(k=>k.toUpperCase()).join(", ")+". Verify values against the chart.";say(foundKeys.size?"OCR extracted "+foundKeys.size+" chart fields":"No reliable colored price tags found")
  }catch(e){$("ocrStatus").textContent="OCR failed: "+e.message+". Enter values manually."}finally{$("readImage").disabled=false}
 }
 function values(){return{symbol:$("symbol").value.trim().toUpperCase(),dir:$("direction").value,entry:$("entry").value.trim(),sl:$("sl").value.trim(),tps:[1,2,3,4,5].map(i=>$("tp"+i).value.trim()).filter(Boolean)}}
