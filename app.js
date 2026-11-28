@@ -122,7 +122,7 @@ async function scan(){
    state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
    render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
    if(stageDone)say("Stage "+stage.tf+" completed · "+(stageIndex<STAGES.length?"Next: "+STAGES[stageIndex].tf:"Initial archive complete. Next scans update the last 24 hours.")+(removed?" · "+removed+" levels removed":""));
-   else say("Stage "+stage.tf+" batch saved · Press SIGNAL to continue historical pages"+(errors?" · "+errors+" errors":""));
+   else say("Stage "+stage.tf+" batch saved · Press SCAN to continue historical pages"+(errors?" · "+errors+" errors":""));
    return;
   }
   if(mode==="daily"||stageIndex>=STAGES.length){
@@ -167,7 +167,7 @@ async function scan(){
   $("progressBar").style.width="0%";
   say("Scan error: "+e.message);
  }
- finally{running=false;$("scanBtn").disabled=false;$("scanBtn").textContent="▶ SIGNAL"}
+ finally{running=false;$("scanBtn").disabled=false;$("scanBtn").textContent="▶ SCAN"}
 }
 async function specialScan(){
  if(running)return;
@@ -175,7 +175,7 @@ async function specialScan(){
  if(!raw){say("Enter a coin symbol, for example ADA");$("specialSymbol").focus();return}
  const symbol=raw.endsWith("USDT")?raw:raw+"USDT";
  running=true;stop=false;$("scanBtn").disabled=true;$("specialScanBtn").disabled=true;$("specialScanBtn").textContent="ANALYZING…";
- $("progressWrap").classList.remove("hidden");$("progressTitle").textContent="SPECIAL SIGNAL · "+symbol;$("progressPct").textContent="0%";$("progressBar").style.width="0%";
+ $("progressWrap").classList.remove("hidden");$("progressTitle").textContent="SPÉCIAL SCAN · "+symbol;$("progressPct").textContent="0%";$("progressBar").style.width="0%";
  try{
   if(!db&&dbReady)await dbReady;if(!db)throw Error("Local database is not ready. Reload the app.");
   $("progressDetail").textContent="Verifying Binance USDⓈ-M perpetual contract";
@@ -201,9 +201,9 @@ async function specialScan(){
   state.opportunities=state.gaps.filter(g=>g.status!=="FILLED"&&g.symbol===symbol).sort((a,b)=>b.rankScore-a.rankScore);
   $("searchFilter").value=symbol.replace(/USDT$/,"");$("directionFilter").value="ALL";$("tfFilter").value="ALL";
   tab("radar");render();
-  say("Special analysis complete · "+symbol+" · "+state.opportunities.length+" active levels · "+added+" new · "+removed+" removed"+(stop?" · stopped":""));
- }catch(e){$("progressTitle").textContent="SPECIAL SIGNAL · ERROR";$("progressDetail").textContent=e.message;say(e.message)}
- finally{running=false;$("scanBtn").disabled=false;$("specialScanBtn").disabled=false;$("specialScanBtn").textContent="✦ SPECIAL SIGNAL"}
+  say("Special scan complete · "+symbol+" · "+state.opportunities.length+" active levels · "+added+" new · "+removed+" removed"+(stop?" · stopped":""));
+ }catch(e){$("progressTitle").textContent="SPÉCIAL SCAN · ERROR";$("progressDetail").textContent=e.message;say(e.message)}
+ finally{running=false;$("scanBtn").disabled=false;$("specialScanBtn").disabled=false;$("specialScanBtn").textContent="✦ SPÉCIAL SCAN"}
 }
 async function refreshLiveDistances(){
  try{
@@ -231,13 +231,107 @@ async function saveDatabase(){
   setTimeout(()=>URL.revokeObjectURL(url),3000);
   $("connection").innerHTML="<i></i> DATABASE SAVED";
   say("Database saved · "+state.gaps.length+" levels · scan progress secured · backup downloaded");
- }finally{$("saveDatabase").disabled=false;$("saveDatabase").textContent="SAVE";if(running===false&&stop){$("scanBtn").textContent="▶ SIGNAL"}}
+ }finally{$("saveDatabase").disabled=false;$("saveDatabase").textContent="SAVE";if(running===false&&stop){$("scanBtn").textContent="▶ SCAN"}}
 }
 function exportLevelsBackup(){const backup={format:"GAP_RADAR_PRO_LEVELS",version:1,exportedAt:new Date().toISOString(),levels:state.gaps};const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="gap-radar-levels-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);say("Backup exported · "+state.gaps.length+" levels")}
 async function importLevelsBackup(file){const raw=await file.text();let data;try{data=JSON.parse(raw)}catch(_){throw Error("Invalid JSON file")}const incoming=Array.isArray(data)?data:(data&&Array.isArray(data.levels)?data.levels:null);if(!incoming)throw Error("No levels array found in this backup");const valid=incoming.filter(g=>g&&typeof g==="object"&&typeof g.id==="string"&&typeof g.symbol==="string"&&TF.includes(g.tf)&&["LONG","SHORT"].includes(g.direction)&&Number.isFinite(Number(g.low))&&Number.isFinite(Number(g.high))&&Number.isFinite(Number(g.fillLevel))&&Number.isFinite(Number(g.createdAt)));if(!valid.length)throw Error("No valid LeveL Radar levels found");const merged=new Map(state.gaps.filter(g=>g&&g.id).map(g=>[g.id,g]));let added=0,updated=0;for(const item of valid){const old=merged.has(item.id);merged.set(item.id,{...item,low:Number(item.low),high:Number(item.high),fillLevel:Number(item.fillLevel),createdAt:Number(item.createdAt),status:item.status||"ACTIVE"});if(old)updated++;else added++}state.gaps=Array.from(merged.values());await put("gaps",state.gaps);render();say("Import complete · "+added+" added · "+updated+" updated · "+state.gaps.length+" total levels")}
 async function getRecentMarker(symbol,tf){const t=await get("recent:"+symbol+":"+tf);return !!t&&Date.now()-t<60*60*1000}
 
-function renderRadar(){let d=$("directionFilter").value,t=$("tfFilter").value,q=$("searchFilter").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),rows=state.opportunities.filter(g=>(d==="ALL"||g.direction===d)&&(t==="ALL"||g.tf===t)&&g.symbol.replace(/USDT$/,"").includes(q));$("opportunities").innerHTML=rows.length?rows.map((g,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(g.symbol)+"</td><td><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></td><td>"+g.tf+"</td><td>"+fmt(g.low)+" – "+fmt(g.high)+"</td><td>"+g.distancePct.toFixed(3)+"%</td><td class='score'>"+g.technicalScore+"/100</td><td class='score'>"+g.proximityScore+"/100</td><td>"+g.status+"</td></tr>").join(""):"<tr><td colspan='8' class='empty'>No matching saved levels. Press SIGNAL to scan.</td></tr>"}
+
+const tfPriority={"1M":8,"1w":7,"1d":6,"4h":5,"1h":5,"15m":4,"5m":3,"3m":2,"1m":1};
+let topCandidates=[],selectedTop=null,topRiskMode="safe";
+function ema(values,period){if(!values.length)return 0;let k=2/(period+1),v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v}
+function rsiValue(closes){if(closes.length<16)return 50;let gains=0,losses=0;for(let i=closes.length-14;i<closes.length;i++){let d=closes[i]-closes[i-1];if(d>0)gains+=d;else losses-=d}let rs=(gains/14)/Math.max(losses/14,1e-12);return 100-100/(1+rs)}
+function analyzeCandles(ks,dir){
+ const c=ks.map(k=>+k[4]),last=ks[ks.length-1],prev=ks[ks.length-2],vol=ks.map(k=>+k[5]),buy=ks.map(k=>Number(k[9]||0));
+ const e9=ema(c.slice(-40),9),e21=ema(c.slice(-60),21),trend=e9>e21?1:e9<e21?-1:0;
+ const channel=ks.slice(-20),hi=Math.max(...channel.map(k=>+k[2])),lo=Math.min(...channel.map(k=>+k[3])),pos=(+last[4]-lo)/Math.max(hi-lo,1e-12);
+ const rsi=rsiValue(c),rsiPrev=rsiValue(c.slice(0,-1)),mom=(c[c.length-1]-c[Math.max(0,c.length-4)])/Math.max(c[Math.max(0,c.length-4)],1e-12)*100;
+ const avgVol=vol.slice(-21,-1).reduce((a,b)=>a+b,0)/Math.max(1,vol.slice(-21,-1).length),volRatio=+last[5]/Math.max(avgVol,1e-12);
+ const delta=buy.length&&+last[5]>0?(2*Number(last[9]||0)-Number(last[5]))/Number(last[5]):0;
+ const candleRange=Math.max(1e-12,+last[2]- +last[3]),lowerWick=Math.min(+last[1],+last[4])- +last[3],upperWick=+last[2]-Math.max(+last[1],+last[4]);
+ const rejection=dir==="LONG"?lowerWick/candleRange:upperWick/candleRange;
+ const sign=dir==="LONG"?1:-1;
+ let score=50,trendScore=trend*sign,channelScore=(pos-.5)*2*sign;
+ score+=trendScore*13+channelScore*9;
+ if((dir==="LONG"&&rsi<42&&rsi>rsiPrev)||(dir==="SHORT"&&rsi>58&&rsi<rsiPrev))score+=12;
+ if((dir==="LONG"&&delta>0.08)||(dir==="SHORT"&&delta<-.08))score+=10;
+ if(volRatio>1.25&&((dir==="LONG"&&+last[4]>+last[1])||(dir==="SHORT"&&+last[4]<+last[1])))score+=7;
+ if(rejection>.35)score+=Math.min(8,rejection*10);
+ if(mom*sign>0)score+=7;else score-=5;
+ score=Math.max(0,Math.min(100,Math.round(score)));
+ return {score,trend:trendScore>0?"UP":trendScore<0?"DOWN":"FLAT",rsi:+rsi.toFixed(1),delta:+(delta*100).toFixed(1),volume:+volRatio.toFixed(2),momentum:+mom.toFixed(3),channel:channelScore>0?"BULL":"BEAR",rejection:+rejection.toFixed(2)};
+}
+async function getAnalysis(symbol,tf,dir){
+ const key="analysis:"+symbol+":"+tf,cached=await get(key);
+ if(cached&&Date.now()-cached.at<5*60*1000)return cached.value;
+ const ks=await api(API+"/fapi/v1/klines?symbol="+symbol+"&interval="+tf+"&limit=100");
+ if(!Array.isArray(ks)||ks.length<25)throw Error("Insufficient "+tf+" candles for "+symbol);
+ const value=analyzeCandles(ks,dir);value.price=+ks[ks.length-1][4];await put(key,{at:Date.now(),value});return value;
+}
+function topSetupText(c,mode){
+ const entry=c.entry,dir=c.direction,levels=mode==="safe"?[.3,.5,1,2]:[.6,1,2,4],slPct=mode==="safe"?1:2;
+ const price=p=>{let v=entry*(1+(dir==="LONG"?1:-1)*p/100);return Number(v.toPrecision(10)).toString()};
+ const sl=price(-slPct),tps=levels.map(price);
+ return {symbol:c.symbol,dir,entry,sl,tps,slPct,levels,mode,text:c.symbol+" "+dir+" TRADE SETUP\n\nENTRY: "+fmt(entry)+"\n\n"+tps.map((p,i)=>"TP"+(i+1)+": "+fmt(p)+" (+"+levels[i]+"%)").join("\n")+"\n\nSL: "+fmt(sl)+" (-"+slPct+"%)\nRISK: 1% OR LESS\nRR: 2:1"};
+}
+function previewTopLevel(index){
+ selectedTop=topCandidates[index];if(!selectedTop)return;
+ const s=topSetupText(selectedTop,topRiskMode),el=$("topPreview");
+ el.classList.remove("hidden");
+ el.innerHTML="<div class='section-head'><div><h2>SETUP PREVIEW · "+esc(s.symbol)+" "+s.dir+"</h2><p>Entry uses the latest 5m close · targets and stop are calculated from entry.</p></div><div class='button-row'><button id='safeRisk' class='"+(topRiskMode==="safe"?"primary":"secondary")+"'>SL -1% / TP4 +2%</button><button id='wideRisk' class='"+(topRiskMode==="wide"?"primary":"secondary")+"'>SL -2% / TP4 +4%</button></div></div><pre class='top-setup-text'>"+esc(s.text)+"</pre><button id='copyTopSetup' class='primary full'>COPY SETUP</button>";
+ $("safeRisk").addEventListener("click",()=>{topRiskMode="safe";previewTopLevel(topCandidates.indexOf(selectedTop))});
+ $("wideRisk").addEventListener("click",()=>{topRiskMode="wide";previewTopLevel(topCandidates.indexOf(selectedTop))});
+ $("copyTopSetup").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(s.text);say("Setup copied")}catch(e){say("Clipboard unavailable — select and copy the setup")}});
+}
+async function findTopLevels(){
+ if(running)return;if(!db&&dbReady)await dbReady;if(!db){say("Local database is not ready");return}
+ const pool=state.gaps.filter(g=>g.status!=="FILLED"&&Number.isFinite(+g.fillLevel)&&g.symbol);
+ if(!pool.length){say("No active saved levels. Run SCAN first.");return}
+ const tfWeight={"1M":1,"1w":2,"1d":3,"4h":5,"1h":8,"15m":7,"5m":6,"3m":3,"1m":2};
+ const chosen=pool.slice().sort((a,b)=>(tfWeight[b.tf]||0)-(tfWeight[a.tf]||0)||(b.technicalScore||0)-(a.technicalScore||0)).slice(0,50);
+ const symbols=[...new Set(chosen.map(g=>g.symbol))];let done=0,errors=0,analyses=new Map();
+ $("topLevelsBtn").disabled=true;$("topLevelsBtn").textContent="ANALYZING SAVED LEVELS…";
+ $("progressWrap").classList.remove("hidden");$("progressTitle").textContent="TOP LEVELS · TECHNICAL ANALYSIS";$("progressPct").textContent="0%";
+ try{
+  for(const symbol of symbols){
+   if(!analyses.has(symbol)){
+    const levels=chosen.filter(g=>g.symbol===symbol),dir=levels[0].direction;
+    try{
+     const parts=await Promise.all(["1h","15m","5m"].map(tf=>getAnalysis(symbol,tf,dir)));
+     analyses.set(symbol,{h1:parts[0],m15:parts[1],m5:parts[2]});
+    }catch(e){errors++;console.warn("Top level analysis",symbol,e)}
+   }
+   done++;progress(done,symbols.length,"Analyzing "+symbol+" · "+done+"/"+symbols.length+" symbols · 1h / 15m / 5m");
+  }
+  topCandidates=chosen.map(g=>{
+   const a=analyses.get(g.symbol);if(!a)return null;
+   const price=a.m5.price,dir=price>g.fillLevel?"LONG":"SHORT";
+   const h1=analyzeCandlesForDirection(a.h1,dir),m15=analyzeCandlesForDirection(a.m15,dir),m5=analyzeCandlesForDirection(a.m5,dir);
+   const multi=Math.round(h1.score*.4+m15.score*.35+m5.score*.25);
+   const dist=Math.abs(price-g.fillLevel)/Math.max(price,1e-12)*100;
+   const tf=tfWeight[g.tf]||0,tfScore=Math.min(100,tf*12);
+   const levelScore=Number(g.technicalScore||0)*.2+Number(g.rankScore||0)*.15;
+   const score=Math.max(0,Math.min(100,Math.round(multi*.65+tfScore*.15+levelScore*.2-Math.min(20,dist*8))));
+   const reasons=[h1.trend,m15.channel,m5.rsi<35||m5.rsi>65?"RSI REVERSAL":"RSI "+m5.rsi,m5.delta>8?"BUY DELTA":m5.delta< -8?"SELL DELTA":"DELTA NEUTRAL",m5.volume>1.25?"VOLUME SPIKE":"VOLUME NORMAL",m5.momentum>0?"MOMENTUM +":"MOMENTUM -"];
+   return {...g,entry:price,direction:dir,score,analysis:{h1,m15,m5},reasons:reasons.slice(0,4)};
+  }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,50);
+  renderTopLevels();$("topLevelsArea").classList.remove("hidden");
+  say("Top scan complete · "+topCandidates.length+" levels ranked"+(errors?" · "+errors+" symbols unavailable":""));
+ }catch(e){say("Top scan failed: "+e.message)}
+ finally{$("topLevelsBtn").disabled=false;$("topLevelsBtn").textContent="✦ FIND TOP 50 · NEXT 30 MIN"}
+}
+function analyzeCandlesForDirection(a,dir){
+ const sign=dir==="LONG"?1:-1;
+ const score=50+(a.score-50)*sign;
+ return {...a,score:Math.max(0,Math.min(100,Math.round(score)))};
+}
+function renderTopLevels(){
+ $("topLevelsRows").innerHTML=topCandidates.map((c,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(c.symbol)+"</td><td><span class='pill "+c.direction.toLowerCase()+"'>"+c.direction+"</span></td><td>"+esc(c.tf)+"</td><td>"+fmt(c.entry)+"</td><td class='score'>"+c.score+"/100</td><td>"+c.analysis.h1.score+" / "+c.analysis.m15.score+" / "+c.analysis.m5.score+"</td><td>"+esc(c.reasons.join(" · "))+"</td><td><button class='secondary preview-top' data-index='"+i+"'>PREVIEW</button></td></tr>").join("")||"<tr><td colspan='8' class='empty'>No levels could be analyzed.</td></tr>";
+ $("topLevelsRows").querySelectorAll(".preview-top").forEach(b=>b.addEventListener("click",()=>previewTopLevel(+b.dataset.index)));
+}
+
+function renderRadar(){let d=$("directionFilter").value,t=$("tfFilter").value,q=$("searchFilter").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),rows=state.opportunities.filter(g=>(d==="ALL"||g.direction===d)&&(t==="ALL"||g.tf===t)&&g.symbol.replace(/USDT$/,"").includes(q));$("opportunities").innerHTML=rows.length?rows.map((g,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(g.symbol)+"</td><td><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></td><td>"+g.tf+"</td><td>"+fmt(g.low)+" – "+fmt(g.high)+"</td><td>"+g.distancePct.toFixed(3)+"%</td><td class='score'>"+g.technicalScore+"/100</td><td class='score'>"+g.proximityScore+"/100</td><td>"+g.status+"</td></tr>").join(""):"<tr><td colspan='8' class='empty'>No matching saved levels. Press SCAN to scan.</td></tr>"}
 function renderGaps(){let s=$("gapStatus").value,q=$("gapSearch").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),sort=$("gapSort").value,dir=$("gapSortDir").value==="asc"?1:-1,tfRank={"1M":9,"1w":8,"1d":7,"4h":6,"1h":5,"15m":4,"5m":3,"3m":2,"1m":1},list=state.gaps.filter(g=>(s==="ALL"||g.status===s)&&(g.symbol.replace(/USDT$/,"")+" "+g.tf).includes(q));list.sort((a,b)=>{let av,bv;if(sort==="tf"){av=tfRank[a.tf]||0;bv=tfRank[b.tf]||0}else if(sort==="distance"){av=Number.isFinite(a.distancePct)?a.distancePct:Infinity;bv=Number.isFinite(b.distancePct)?b.distancePct:Infinity;return(av-bv)*dir}else if(sort==="tech"){av=a.technicalScore||0;bv=b.technicalScore||0}else if(sort==="rank"){av=a.rankScore||0;bv=b.rankScore||0}else{av=a.createdAt||0;bv=b.createdAt||0}return(av-bv)*dir||((b.rankScore||0)-(a.rankScore||0))});$("gapCards").innerHTML=list.length?list.slice(0,300).map(g=>"<article class='gap-card'><div class='gap-card-head'><b>"+esc(g.symbol)+" · "+g.tf+"</b><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></div><div class='gap-meta'><div><small>LOW / HIGH</small><strong>"+fmt(g.low)+" / "+fmt(g.high)+"</strong></div><div><small>DISTANCE</small><strong>"+(Number.isFinite(g.distancePct)?g.distancePct.toFixed(3)+"%":"—")+"</strong></div><div><small>TECH / OVERALL</small><strong>"+(g.technicalScore||0)+" / "+(g.rankScore||0)+"</strong></div></div><p class='micro'>"+g.status+" · "+new Date(g.createdAt).toLocaleString()+" · "+g.sizePct.toFixed(4)+"%</p></article>").join(""):"<div class='empty'>No levels in this filter.</div>";let active=state.gaps.filter(g=>g.status==="ACTIVE").length;$("gapCount").textContent=active;$("activeStat").textContent=active}
 function renderHistory(){$("historyList").innerHTML=state.history.length?state.history.slice().reverse().map(h=>"<article class='gap-card'><b>"+esc(h.symbol)+" "+h.direction+" · "+esc(h.timeframe)+"</b><p>"+esc(h.entry)+" · "+h.tpCount+" targets · SL "+esc(h.sl)+"</p><small>"+new Date(h.createdAt).toLocaleString()+"</small></article>").join(""):"<div class='empty'>No generated signals saved yet.</div>"}
 function render(){renderRadar();renderGaps();renderHistory()}
@@ -249,7 +343,7 @@ function signalText(v){let inv=$("invalidation").value.trim();return v.symbol+" 
 function validate(){let v=values(),bad=[];if(!v.symbol)bad.push("symbol");if(!v.dir)bad.push("direction");if(!v.entry||!Number.isFinite(+v.entry))bad.push("valid entry");if(v.tps.length<2)bad.push("at least 2 TPs");if(v.tps.some(x=>!Number.isFinite(+x)))bad.push("valid TP prices");if(!v.sl||!Number.isFinite(+v.sl))bad.push("valid stop loss");$("validation").textContent=bad.length?"Missing or invalid: "+bad.join(", ")+". No values will be invented.":"Fields complete. Review all values before export.";return !bad.length}
 async function draw(v){let c=document.createElement("canvas");c.width=1536;c.height=933;let x=c.getContext("2d"),all=[+v.entry,+v.sl,...v.tps.map(Number)],mi=Math.min(...all),ma=Math.max(...all),pad=(ma-mi)*.13||1,lo=mi-pad,hi=ma+pad,top=140,bottom=820,left=110,right=1390,py=n=>bottom-(n-lo)/(hi-lo)*(bottom-top);x.fillStyle="#081329";x.fillRect(0,0,1536,933);x.fillStyle="#e9f0ff";x.font="bold 30px Arial";x.fillText(v.symbol+" · "+($("timeframe").value||"TRADE SETUP")+" · LeveL Radar PRO",55,60);x.fillStyle="#8ea1bd";x.font="18px Arial";x.fillText(v.dir+" POSITION | ENTRY "+fmt(v.entry),55,94);let ye=py(+v.entry),ys=py(+v.sl);x.fillStyle="#301b31";x.fillRect(left,Math.min(ye,ys),right-left,Math.abs(ys-ye));x.fillStyle="#103c37";let yt=py(+v.tps[v.tps.length-1]);x.fillRect(left,Math.min(ye,yt),right-left,Math.abs(ye-yt));function line(y,col,label,val){x.strokeStyle=col;x.lineWidth=2;x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke();x.fillStyle=col;x.font="bold 20px Arial";x.fillText(label,650,y-9);x.fillText(fmt(val),right+12,y+7)}line(ye,"#c9d7eb","ENTRY",+v.entry);v.tps.forEach((n,i)=>line(py(+n),"#f4dc4e","TP"+(i+1),+n));line(ys,"#ff405f","SL",+v.sl);x.strokeStyle="#283b5a";for(let i=0;i<=8;i++){let y=top+(bottom-top)*i/8;x.beginPath();x.moveTo(left,y);x.lineTo(right,y);x.stroke()}x.fillStyle="#8395b2";x.font="15px Arial";x.fillText("LeveL Radar PRO · GENERATED LEVEL MAP · VERIFY BEFORE SHARING",55,890);return new Promise(ok=>c.toBlob(ok,"image/png"))}
 async function generate(){if(!validate())return;let v=values();png=await draw(v);$("generatedPreview").src=URL.createObjectURL(png);$("signalText").textContent=signalText(v);$("resultArea").classList.remove("hidden");state.history.push({symbol:v.symbol,direction:v.dir,timeframe:$("timeframe").value,entry:v.entry,sl:v.sl,tpCount:v.tps.length,createdAt:Date.now()});await put("history",state.history);renderHistory();say("Signal and PNG generated")}
-function bind(){document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>tab(b.dataset.tab)));$("scanBtn").addEventListener("click",scan);$("specialScanBtn").addEventListener("click",specialScan);$("specialSymbol").addEventListener("keydown",e=>{if(e.key==="Enter")specialScan()});$("refreshDistances").addEventListener("click",refreshLiveDistances);$("saveDatabase").addEventListener("click",()=>saveDatabase().catch(e=>say("Save failed: "+e.message)));$("stopScan").addEventListener("click",()=>stop=true);["directionFilter","tfFilter","searchFilter"].forEach(id=>$(id).addEventListener("input",renderRadar));["gapStatus","gapSearch","gapSortDir"].forEach(id=>$(id).addEventListener("input",renderGaps));$("gapSort").addEventListener("change",()=>{$("gapSortDir").value=$("gapSort").value==="distance"?"asc":"desc";renderGaps()});$("refreshMarkets").addEventListener("click",()=>loadMarkets().then(()=>say("Markets refreshed")).catch(e=>say(e.message)));$("chartFile").addEventListener("change",e=>{let f=e.target.files[0];if(!f)return;sourceImage=f;$("sourcePreview").src=URL.createObjectURL(f);$("sourcePreview").classList.remove("hidden");$("ocrStatus").textContent="Image loaded. Run OCR or enter levels manually."});$("readImage").addEventListener("click",readImage);$("generateSignal").addEventListener("click",generate);$("copyText").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("signalText").textContent);say("Signal copied")}catch(e){say("Select and copy the text")}});$("saveImage").addEventListener("click",()=>{if(!png)return;let a=document.createElement("a");a.href=URL.createObjectURL(png);a.download=$("symbol").value+"_"+$("direction").value+"_setup.png";a.click()});$("copyImage").addEventListener("click",async()=>{try{await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);say("Image copied")}catch(e){say("Save PNG, then share from gallery")}});$("exportGaps").addEventListener("click",exportLevelsBackup);$("importGaps").addEventListener("click",()=>$("importGapsFile").click());$("importGapsFile").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{await importLevelsBackup(f)}catch(err){say("Import failed: "+err.message)}finally{e.target.value=""}});$("clearHistory").addEventListener("click",async()=>{if(confirm("Delete locally saved signal history?")){state.history=[];await put("history",[]);renderHistory()}});TF.forEach(tf=>{let o=document.createElement("option");o.value=tf;o.textContent=tf;$("tfFilter").append(o)})}
-async function init(){bind();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js?v=21").catch(e=>console.warn("Service worker",e));try{dbReady=openDB();await dbReady;await restoreLocalSnapshotIfNeeded();state.gaps=await get("gaps")||[];state.gaps.forEach(g=>{if(!g.gapDirection)g.gapDirection=g.direction});state.history=await get("history")||[];let last=await get("lastScan");if(last)$("lastScan").textContent=new Date(last).toLocaleTimeString();state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);render();$("connection").innerHTML="<i></i> LOCAL STORAGE READY";refreshLiveDistances();}catch(e){$("connection").textContent="STORAGE ERROR";console.error("Initialization failed",e);say("Database error: "+(e.message||"reload the app"))}}
+function bind(){document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>tab(b.dataset.tab)));$("scanBtn").addEventListener("click",scan);$("topLevelsBtn").addEventListener("click",findTopLevels);$("specialScanBtn").addEventListener("click",specialScan);$("specialSymbol").addEventListener("keydown",e=>{if(e.key==="Enter")specialScan()});$("refreshDistances").addEventListener("click",refreshLiveDistances);$("saveDatabase").addEventListener("click",()=>saveDatabase().catch(e=>say("Save failed: "+e.message)));$("stopScan").addEventListener("click",()=>stop=true);["directionFilter","tfFilter","searchFilter"].forEach(id=>$(id).addEventListener("input",renderRadar));["gapStatus","gapSearch","gapSortDir"].forEach(id=>$(id).addEventListener("input",renderGaps));$("gapSort").addEventListener("change",()=>{$("gapSortDir").value=$("gapSort").value==="distance"?"asc":"desc";renderGaps()});$("refreshMarkets").addEventListener("click",()=>loadMarkets().then(()=>say("Markets refreshed")).catch(e=>say(e.message)));$("chartFile").addEventListener("change",e=>{let f=e.target.files[0];if(!f)return;sourceImage=f;$("sourcePreview").src=URL.createObjectURL(f);$("sourcePreview").classList.remove("hidden");$("ocrStatus").textContent="Image loaded. Run OCR or enter levels manually."});$("readImage").addEventListener("click",readImage);$("generateSignal").addEventListener("click",generate);$("copyText").addEventListener("click",async()=>{try{await navigator.clipboard.writeText($("signalText").textContent);say("Setup copied")}catch(e){say("Select and copy the text")}});$("saveImage").addEventListener("click",()=>{if(!png)return;let a=document.createElement("a");a.href=URL.createObjectURL(png);a.download=$("symbol").value+"_"+$("direction").value+"_setup.png";a.click()});$("copyImage").addEventListener("click",async()=>{try{await navigator.clipboard.write([new ClipboardItem({"image/png":png})]);say("Image copied")}catch(e){say("Save PNG, then share from gallery")}});$("exportGaps").addEventListener("click",exportLevelsBackup);$("importGaps").addEventListener("click",()=>$("importGapsFile").click());$("importGapsFile").addEventListener("change",async e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{await importLevelsBackup(f)}catch(err){say("Import failed: "+err.message)}finally{e.target.value=""}});$("clearHistory").addEventListener("click",async()=>{if(confirm("Delete locally saved signal history?")){state.history=[];await put("history",[]);renderHistory()}});TF.forEach(tf=>{let o=document.createElement("option");o.value=tf;o.textContent=tf;$("tfFilter").append(o)})}
+async function init(){bind();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js?v=23").catch(e=>console.warn("Service worker",e));try{dbReady=openDB();await dbReady;await restoreLocalSnapshotIfNeeded();state.gaps=await get("gaps")||[];state.gaps.forEach(g=>{if(!g.gapDirection)g.gapDirection=g.direction});state.history=await get("history")||[];let last=await get("lastScan");if(last)$("lastScan").textContent=new Date(last).toLocaleTimeString();state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);render();$("connection").innerHTML="<i></i> LOCAL STORAGE READY";refreshLiveDistances();}catch(e){$("connection").textContent="STORAGE ERROR";console.error("Initialization failed",e);say("Database error: "+(e.message||"reload the app"))}}
 let deferred;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferred=e;$("installBtn").classList.remove("hidden")});$("installBtn").addEventListener("click",()=>{if(deferred){deferred.prompt();deferred=null}});init();
 })();
