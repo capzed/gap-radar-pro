@@ -331,7 +331,54 @@ function renderTopLevels(){
 }
 
 function renderRadar(){let d=$("directionFilter").value,t=$("tfFilter").value,q=$("searchFilter").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),rows=state.opportunities.filter(g=>(d==="ALL"||g.direction===d)&&(t==="ALL"||g.tf===t)&&g.symbol.replace(/USDT$/,"").includes(q));$("opportunities").innerHTML=rows.length?rows.map((g,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(g.symbol)+"</td><td><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></td><td>"+g.tf+"</td><td>"+fmt(g.low)+" – "+fmt(g.high)+"</td><td>"+g.distancePct.toFixed(3)+"%</td><td class='score'>"+g.technicalScore+"/100</td><td class='score'>"+g.proximityScore+"/100</td><td>"+g.status+"</td></tr>").join(""):"<tr><td colspan='8' class='empty'>No matching saved levels. Press SCAN to scan.</td></tr>"}
-function renderGaps(){let s=$("gapStatus").value,q=$("gapSearch").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),sort=$("gapSort").value,dir=$("gapSortDir").value==="asc"?1:-1,tfRank={"1M":9,"1w":8,"1d":7,"4h":6,"1h":5,"15m":4,"5m":3,"3m":2,"1m":1},list=state.gaps.filter(g=>(s==="ALL"||g.status===s)&&(g.symbol.replace(/USDT$/,"")+" "+g.tf).includes(q));list.sort((a,b)=>{let av,bv;if(sort==="tf"){av=tfRank[a.tf]||0;bv=tfRank[b.tf]||0}else if(sort==="distance"){av=Number.isFinite(a.distancePct)?a.distancePct:Infinity;bv=Number.isFinite(b.distancePct)?b.distancePct:Infinity;return(av-bv)*dir}else if(sort==="tech"){av=a.technicalScore||0;bv=b.technicalScore||0}else if(sort==="rank"){av=a.rankScore||0;bv=b.rankScore||0}else{av=a.createdAt||0;bv=b.createdAt||0}return(av-bv)*dir||((b.rankScore||0)-(a.rankScore||0))});$("gapCards").innerHTML=list.length?list.slice(0,300).map(g=>"<article class='gap-card'><div class='gap-card-head'><b>"+esc(g.symbol)+" · "+g.tf+"</b><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></div><div class='gap-meta'><div><small>ENTRY LEVEL</small><strong>"+fmt(g.fillLevel)+"</strong></div><div><small>LOW / HIGH</small><strong>"+fmt(g.low)+" / "+fmt(g.high)+"</strong></div><div><small>DISTANCE</small><strong>"+(Number.isFinite(g.distancePct)?g.distancePct.toFixed(3)+"%":"—")+"</strong></div><div><small>TECH / OVERALL</small><strong>"+(g.technicalScore||0)+" / "+(g.rankScore||0)+"</strong></div></div><p class='micro'>"+g.status+" · "+new Date(g.createdAt).toLocaleString()+" · "+g.sizePct.toFixed(4)+"%</p></article>").join(""):"<div class='empty'>No levels in this filter.</div>";let active=state.gaps.filter(g=>g.status==="ACTIVE").length;$("gapCount").textContent=active;$("activeStat").textContent=active}
+const savedPreviewModes=new Map();
+async function livePriceFor(symbol){
+ const data=await api(API+"/fapi/v1/ticker/price?symbol="+encodeURIComponent(symbol));
+ const row=Array.isArray(data)?data[0]:data;
+ const p=Number(row&&row.price);
+ if(!Number.isFinite(p)||p<=0)throw Error("Live price unavailable for "+symbol);
+ return p;
+}
+async function studySavedLevel(id){
+ const g=state.gaps.find(x=>x.id===id);if(!g)return;
+ const target=$("study-"+id);if(!target)return;
+ target.classList.remove("hidden");target.innerHTML="<p class='micro'>STUDY IN PROGRESS · FETCHING LIVE PRICE AND 1H / 15M / 5M CONFLUENCE…</p>";
+ try{
+  const price=await livePriceFor(g.symbol),dir=price>Number(g.fillLevel)?"LONG":"SHORT";
+  const [h1,m15,m5]=await Promise.all(["1h","15m","5m"].map(tf=>getAnalysis(g.symbol,tf,dir)));
+  const analyses=[{tf:"1H",a:analyzeCandlesForDirection(h1,dir)},{tf:"15M",a:analyzeCandlesForDirection(m15,dir)},{tf:"5M",a:analyzeCandlesForDirection(m5,dir)}];
+  const multi=Math.round(analyses[0].a.score*.4+analyses[1].a.score*.35+analyses[2].a.score*.25);
+  const distance=Math.abs(price-Number(g.fillLevel))/price*100;
+  const nearby=state.gaps.filter(x=>x.id!==g.id&&x.symbol===g.symbol&&x.status!=="FILLED"&&Math.abs(Number(x.fillLevel)-Number(g.fillLevel))/Number(g.fillLevel)*100<=.25).sort((a,b)=>Math.abs(Number(a.fillLevel)-Number(g.fillLevel))-Math.abs(Number(b.fillLevel)-Number(g.fillLevel))).slice(0,5);
+  const tfWeight={"1M":9,"1w":8,"1d":7,"4h":6,"1h":5,"15m":4,"5m":3,"3m":2,"1m":1};
+  const tfLabel=(tfWeight[g.tf]||0)>=6?"HIGH":(tfWeight[g.tf]||0)>=4?"MEDIUM":"LOW";
+  const distLabel=distance<=.15?"VERY CLOSE":distance<=.5?"CLOSE":distance<=1.5?"MODERATE":"FAR";
+  target.innerHTML="<div class='study-head'><b>STUDY · "+esc(g.symbol)+" · "+esc(g.tf)+"</b><span class='pill "+dir.toLowerCase()+"'>"+dir+"</span></div><div class='study-grid'><div><small>LIVE PRICE</small><strong>"+fmt(price)+"</strong></div><div><small>ENTRY LEVEL</small><strong>"+fmt(g.fillLevel)+"</strong></div><div><small>DISTANCE</small><strong>"+distance.toFixed(3)+"% · "+distLabel+"</strong></div><div><small>TIMEFRAME WEIGHT</small><strong>"+tfLabel+"</strong></div><div><small>MTF CONFLUENCE</small><strong>"+multi+"/100</strong></div><div><small>NEARBY SAVED LEVELS</small><strong>"+nearby.length+"</strong></div></div><div class='study-tfs'>"+analyses.map(x=>"<span><b>"+x.tf+"</b> "+x.a.score+"/100 · "+x.a.trend+" · RSI "+x.a.rsi+" · "+x.a.channel+"</span>").join("")+"</div><p class='micro'>"+(nearby.length?"Nearby levels: "+nearby.map(x=>esc(x.tf)+" "+fmt(x.fillLevel)).join(" · "):"No other saved level within 0.25%.")+" · Confluence is a technical score, not a guaranteed activation probability.</p>";
+ }catch(e){target.innerHTML="<p class='micro danger-text'>STUDY FAILED · "+esc(e.message)+"</p>"}
+}
+async function previewSavedLevel(id,mode){
+ const g=state.gaps.find(x=>x.id===id);if(!g)return;
+ const target=$("preview-"+id);if(!target)return;
+ savedPreviewModes.set(id,mode||savedPreviewModes.get(id)||"safe");
+ target.classList.remove("hidden");target.innerHTML="<p class='micro'>PREPARING PREVIEW · VERIFYING LIVE DIRECTION…</p>";
+ try{
+  const price=await livePriceFor(g.symbol),dir=price>Number(g.fillLevel)?"LONG":"SHORT";
+  const c={symbol:g.symbol,direction:dir,entry:Number(g.fillLevel)};
+  const s=topSetupText(c,savedPreviewModes.get(id));
+  target.innerHTML="<div class='study-head'><b>SETUP PREVIEW · "+esc(s.symbol)+"</b><span class='pill "+dir.toLowerCase()+"'>"+dir+"</span></div><p class='micro'>ENTRY = exact Saved Level ("+fmt(g.fillLevel)+"). Live price determines direction only ("+fmt(price)+"). SL / TP are proposed percentage levels, not market-structure guarantees.</p><div class='button-row'><button class='"+(savedPreviewModes.get(id)==="safe"?"primary":"secondary")+" saved-safe'>SL -1% · TP +0.3/+0.5/+1/+2%</button><button class='"+(savedPreviewModes.get(id)==="wide"?"primary":"secondary")+" saved-wide'>SL -2% · TP +0.6/+1/+2/+4%</button></div><pre class='top-setup-text'>"+esc(s.text)+"</pre><button class='primary full saved-copy'>COPY SETUP</button>";
+  target.querySelector(".saved-safe").addEventListener("click",()=>previewSavedLevel(id,"safe"));
+  target.querySelector(".saved-wide").addEventListener("click",()=>previewSavedLevel(id,"wide"));
+  target.querySelector(".saved-copy").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(s.text);say("Setup copied")}catch(e){say("Clipboard unavailable — select and copy the setup")}});
+ }catch(e){target.innerHTML="<p class='micro danger-text'>PREVIEW FAILED · "+esc(e.message)+"</p>"}
+}
+function renderGaps(){
+ let s=$("gapStatus").value,q=$("gapSearch").value.toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/USDT$/,""),sort=$("gapSort").value,dir=$("gapSortDir").value==="asc"?1:-1,tfRank={"1M":9,"1w":8,"1d":7,"4h":6,"1h":5,"15m":4,"5m":3,"3m":2,"1m":1},list=state.gaps.filter(g=>(s==="ALL"||g.status===s)&&(g.symbol.replace(/USDT$/,"")+" "+g.tf).includes(q));
+ list.sort((a,b)=>{let av,bv;if(sort==="tf"){av=tfRank[a.tf]||0;bv=tfRank[b.tf]||0}else if(sort==="distance"){av=Number.isFinite(a.distancePct)?a.distancePct:Infinity;bv=Number.isFinite(b.distancePct)?b.distancePct:Infinity;return(av-bv)*dir}else if(sort==="tech"){av=a.technicalScore||0;bv=b.technicalScore||0}else if(sort==="rank"){av=a.rankScore||0;bv=b.rankScore||0}else{av=a.createdAt||0;bv=b.createdAt||0}return(av-bv)*dir||((b.rankScore||0)-(a.rankScore||0))});
+ $("gapCards").innerHTML=list.length?list.slice(0,300).map(g=>"<article class='gap-card'><div class='gap-card-head'><b>"+esc(g.symbol)+" · "+g.tf+"</b><span class='pill "+g.direction.toLowerCase()+"'>"+g.direction+"</span></div><div class='gap-meta'><div><small>ENTRY LEVEL</small><strong>"+fmt(g.fillLevel)+"</strong></div><div><small>LOW / HIGH</small><strong>"+fmt(g.low)+" / "+fmt(g.high)+"</strong></div><div><small>DISTANCE</small><strong>"+(Number.isFinite(g.distancePct)?g.distancePct.toFixed(3)+"%":"—")+"</strong></div><div><small>TECH / OVERALL</small><strong>"+(g.technicalScore||0)+" / "+(g.rankScore||0)+"</strong></div></div><p class='micro'>"+g.status+" · "+new Date(g.createdAt).toLocaleString()+" · "+g.sizePct.toFixed(4)+"%</p><div class='saved-actions'><button class='secondary saved-study' data-id='"+esc(g.id)+"'>STUDY</button><button class='secondary saved-preview' data-id='"+esc(g.id)+"'>PREVIEW</button></div><div id='study-"+esc(g.id)+"' class='saved-result hidden'></div><div id='preview-"+esc(g.id)+"' class='saved-result hidden'></div></article>").join(""):"<div class='empty'>No levels in this filter.</div>";
+ $("gapCards").querySelectorAll(".saved-study").forEach(b=>b.addEventListener("click",()=>studySavedLevel(b.dataset.id)));
+ $("gapCards").querySelectorAll(".saved-preview").forEach(b=>b.addEventListener("click",()=>previewSavedLevel(b.dataset.id)));
+ let active=state.gaps.filter(g=>g.status==="ACTIVE").length;$("gapCount").textContent=active;$("activeStat").textContent=active;
+}
 function renderHistory(){$("historyList").innerHTML=state.history.length?state.history.slice().reverse().map(h=>"<article class='gap-card'><b>"+esc(h.symbol)+" "+h.direction+" · "+esc(h.timeframe)+"</b><p>"+esc(h.entry)+" · "+h.tpCount+" targets · SL "+esc(h.sl)+"</p><small>"+new Date(h.createdAt).toLocaleString()+"</small></article>").join(""):"<div class='empty'>No generated scans saved yet.</div>"}
 function render(){renderRadar();renderGaps();renderHistory()}
 function tab(id){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===id));document.querySelectorAll(".panel").forEach(x=>x.classList.toggle("active",x.id===id))}
