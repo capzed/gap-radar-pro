@@ -1,0 +1,86 @@
+const MODEL = "gemini-2.5-flash";
+const ALLOWED_ORIGIN = "https://capzed.github.io";
+const cors = {
+  "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Max-Age": "86400",
+  "Vary": "Origin"
+};
+function reply(data, status=200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...cors, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+  });
+}
+function cleanPrice(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const s = String(value).replace(/,/g, "").trim();
+  return /^\d+(?:\.\d+)?$/.test(s) ? s : null;
+}
+export default {
+  async fetch(request, env) {
+    const origin = request.headers.get("Origin") || "";
+    if (origin !== ALLOWED_ORIGIN) return new Response("Forbidden origin", { status: 403 });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+    if (!env.GEMINI_API_KEY) return reply({ error: "AI service is not configured: missing GEMINI_API_KEY secret" }, 503);
+    try {
+      const body = await request.json();
+      const mimeType = String(body.mimeType || "");
+      const imageBase64 = String(body.imageBase64 || "");
+      if (!["image/png", "image/jpeg", "image/webp"].includes(mimeType)) return reply({ error: "Only PNG, JPEG and WEBP images are supported" }, 400);
+      if (!imageBase64 || imageBase64.length > 11_200_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) return reply({ error: "Invalid image payload or image exceeds 8 MB" }, 413);
+      const prompt = `You are a precise trading-chart visual data extractor. Inspect the attached screenshot itself; do not use OCR assumptions or infer missing prices.
+Return ONLY valid JSON with this exact shape:
+{
+  "symbol": "BTCUSDT or null",
+  "direction": "LONG or SHORT or null",
+  "timeframe": "5m or null",
+  "take_profits": {"TP1": "decimal string or null", "TP2": "decimal string or null", "TP3": "decimal string or null", "TP4": "decimal string or null", "TP5": "decimal string or null"},
+  "stop_loss": "decimal string or null",
+  "uncertain_fields": []
+}
+Rules:
+- TP labels are yellow text (TP1, TP2, etc.). Each corresponding price is the dark text printed INSIDE a separate horizontal yellow filled rectangle. Match each label to its rectangle by the same horizontal chart level / vertical alignment, not by reading order.
+- Do not mistake the yellow TP label text for the price itself.
+- The stop loss is the value inside or beside the red SL/stop rectangle/tag.
+- Read at most TP1 through TP5, preserving the exact label-to-price mapping. Never renumber based on visual order.
+- Symbol must come from visible chart text. Direction must come from an explicit LONG/SHORT label or unmistakable chart annotation; otherwise null.
+- Copy decimal digits exactly. Do not calculate, estimate, round, or invent any value.
+- If a label or its price is obscured, clipped, or ambiguous, set that field to null and include its label in uncertain_fields.
+- Entry is intentionally not extracted; do not return one.
+- Ignore unrelated axis prices, candles, indicator values and prices not inside the matching colored boxes.`;
+      const endpoint = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent?key=" + encodeURIComponent(env.GEMINI_API_KEY);
+      const upstream = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: imageBase64 } }] }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json", maxOutputTokens: 1200 }
+        })
+      });
+      const data = await upstream.json().catch(() => ({}));
+      if (!upstream.ok) {
+        const message = upstream.status === 429 ? "Gemini free-tier rate limit reached. Please wait and retry." : (data.error && data.error.message) || ("Gemini API error " + upstream.status);
+        return reply({ error: message }, upstream.status === 429 ? 429 : 502);
+      }
+      const raw = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("") || "";
+      let parsed;
+      try { parsed = JSON.parse(raw.replace(/^```json\s*/i, "").replace(/\s*```$/, "")); }
+      catch { return reply({ error: "AI returned unreadable structured data. Please retry or enter levels manually." }, 502); }
+      const result = {
+        symbol: typeof parsed.symbol === "string" && /^[A-Z0-9]{2,15}USDT(?:\.P)?$/i.test(parsed.symbol.trim()) ? parsed.symbol.toUpperCase().replace(".P", "") : null,
+        direction: ["LONG", "SHORT"].includes(String(parsed.direction || "").toUpperCase()) ? String(parsed.direction).toUpperCase() : null,
+        timeframe: typeof parsed.timeframe === "string" && parsed.timeframe.length <= 8 ? parsed.timeframe : null,
+        take_profits: {},
+        stop_loss: cleanPrice(parsed.stop_loss),
+        uncertain_fields: Array.isArray(parsed.uncertain_fields) ? parsed.uncertain_fields.filter(x => typeof x === "string").slice(0, 10) : []
+      };
+      for (let i = 1; i <= 5; i++) result.take_profits["TP" + i] = cleanPrice(parsed.take_profits?.["TP" + i]);
+      return reply({ result });
+    } catch (error) {
+      return reply({ error: error?.message || "Unexpected AI service error" }, 500);
+    }
+  }
+};
