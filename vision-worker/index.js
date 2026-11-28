@@ -73,15 +73,16 @@ Return ONLY valid JSON with this exact shape:
   "uncertain_fields": []
 }
 Rules:
-- TP labels are yellow text (TP1, TP2, etc.). Each corresponding price is the dark text printed INSIDE a separate horizontal yellow filled rectangle. Match each label to its rectangle by the same horizontal chart level / vertical alignment, not by reading order.
-- Do not mistake the yellow TP label text for the price itself.
-- The stop loss is the value inside or beside the red SL/stop rectangle/tag.
-- Read at most TP1 through TP5, preserving the exact label-to-price mapping. Never renumber based on visual order.
-- Symbol must come from visible chart text. Direction must come from an explicit LONG/SHORT label or unmistakable chart annotation; otherwise null.
-- Copy decimal digits exactly. Do not calculate, estimate, round, or invent any value.
-- If a label or its price is obscured, clipped, or ambiguous, set that field to null and include its label in uncertain_fields.
-- Entry is intentionally not extracted; do not return one.
-- Ignore unrelated axis prices, candles, indicator values and prices not inside the matching colored boxes.`;
+- First locate the price scale and the RIGHT EDGE of the chart. The TP/SL tags are usually attached to the right edge; inspect that area carefully.
+- TP labels are yellow text (TP1, TP2, etc.). The price is a separate dark-number text inside a horizontal yellow filled rectangle. The label and its price may be side-by-side or vertically aligned; use their shared horizontal level, not reading order.
+- Read each yellow price rectangle independently. Zoom your visual attention into the rightmost 25% of the screenshot; do not confuse the yellow TP label with the dark price digits.
+- For every visible TP label TP1–TP5, find the nearest matching yellow price rectangle on exactly the same horizontal row. Preserve the label number; never renumber by top-to-bottom order.
+- The SL price is the dark number printed inside or immediately beside the red SL/stop-loss tag. Inspect the red tag at the chart's right edge separately from the yellow TP tags.
+- Symbol: read the chart's visible market/symbol heading. Direction: read an explicit LONG/SHORT label or clear position badge. Do not infer direction from price movement.
+- Transcribe every visible digit and decimal point exactly. Preserve leading/trailing decimal digits. Do not calculate, estimate, round, normalize, or invent any value.
+- If a label exists but its matching price cannot be read with certainty, return null for that TP and add its label to uncertain_fields. If the whole tag is clipped or absent, leave it null.
+- Entry is intentionally manual; do not extract or return an entry.
+- Ignore axis tick labels, candle prices, indicator values, order-book values and any number outside the corresponding colored TP/SL tag.`;
       const modelsToTry = [MODEL, "gemini-3.5-flash-lite"];
       let upstream = null;
       let data = {};
