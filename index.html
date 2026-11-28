@@ -58,10 +58,10 @@
       <div class="studio-grid">
         <div class="card upload-card">
           <h3>01 / IMPORT CHART</h3>
-          <label class="dropzone" for="chartFile"><span class="upload-icon">＋</span><b>Choose screenshot</b><small>PNG, JPG or WEBP · stays on this device</small><img id="sourcePreview" alt="Uploaded chart preview" class="hidden"></label>
+          <label class="dropzone" for="chartFile"><span class="upload-icon">＋</span><b>Choose screenshot</b><small>PNG, JPG or WEBP · sent securely to the configured AI service</small><img id="sourcePreview" alt="Uploaded chart preview" class="hidden"></label>
           <input id="chartFile" type="file" accept="image/*" hidden>
-          <button id="readImage" class="secondary full">READ CHART WITH OCR</button>
-          <p class="micro">OCR is a helper, not an authority. Confirm every detected price manually. Unreadable values are never invented.</p>
+          <button id="readImage" class="secondary full">ANALYZE CHART WITH AI VISION</button>
+          <p class="micro">AI reads the chart directly: yellow TP labels and price boxes, red SL tag, symbol and direction. Entry stays manual. Unreadable values remain empty and are never invented.</p>
           <div id="ocrStatus" class="micro"></div>
         </div>
         <div class="card">
@@ -97,6 +97,5 @@
   <footer><span>LeveL Radar PRO V1.0</span><span>LOCAL-FIRST · NO API KEYS · NO AUTO-TRADING</span></footer>
 </div>
 <div id="toast" class="toast"></div>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="./app.js?v=41"></script>
+<script src="./app.js?v=42"></script>
 </body></html>
