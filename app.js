@@ -411,11 +411,11 @@ function yellowBoxScore(canvas,box){
 }
 function detectColorBands(canvas,kind){
  if(!canvas)return [];
- const ctx=canvas.getContext("2d",{willReadFrequently:true}),w=canvas.width,h=canvas.height,xStart=Math.floor(w*.80),rw=w-xStart;
+ const ctx=canvas.getContext("2d",{willReadFrequently:true}),w=canvas.width,h=canvas.height,xStart=0,rw=w;
  const d=ctx.getImageData(xStart,0,rw,h).data,rows=[];
  const match=(r,g,b)=>kind==="yellow"?(r>170&&g>120&&b<130&&r>g*1.05&&g>b*1.35):kind==="red"?(r>150&&g<100&&b<120&&r>g*1.5):(g>85&&g>r*1.25&&g>b*1.08&&r<150);
  for(let y=0;y<h;y++){let count=0;for(let x=0;x<rw;x++){let i=(y*rw+x)*4;if(match(d[i],d[i+1],d[i+2]))count++}rows.push(count)}
- const threshold=Math.max(18,Math.floor(rw*.10)),groups=[];let start=-1,last=-1;
+ const threshold=Math.max(7,Math.floor(rw*.018)),groups=[];let start=-1,last=-1;
  for(let y=0;y<h;y++){if(rows[y]>=threshold){if(start<0)start=y;last=y}else if(start>=0&&y-last>2){if(last-start+1>=8)groups.push([start,last]);start=-1}}
  if(start>=0&&last-start+1>=8)groups.push([start,last]);
  return groups.map(([y0,y1])=>{
@@ -516,7 +516,7 @@ function parseOCRResult(data,canvas){
  const assignments={};
  function choose(key,candidates){const valid=candidates.filter(x=>x.value&&x.confidence>=38).sort((a,b)=>b.score-a.score);if(valid.length&&!$(key).value.trim()){$(key).value=valid[0].value;assignments[key]=valid[0].confidence}}
  // TP fields are assigned only by readColorPriceTags after matching label and colored price by Y position.
- for(const [key,re] of [["sl",/\bSL\b|STOP\s*LOSS|STOPLOSS/i],["entry",/\bENTRY\b|OPEN\s*PRICE/i]]){
+ for(const [key,re] of [["sl",/\bSL\b|STOP\s*LOSS|STOPLOSS/i]]){
   const found=[];lines.forEach((line,index)=>{if(re.test(line.text)){let nums=ocrPriceCandidates(line.text);if(!nums.length&&lines[index+1]&&Math.abs((lines[index+1].box.y0||0)-(line.box.y1||0))<100)nums=ocrPriceCandidates(lines[index+1].text);if(nums.length)found.push({value:nums[nums.length-1],confidence:line.confidence,score:line.confidence+25})}});
   choose(key,found);
  }
