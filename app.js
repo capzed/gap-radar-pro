@@ -384,7 +384,7 @@ function renderHistory(){$("historyList").innerHTML=state.history.length?state.h
 function render(){renderRadar();renderGaps();renderHistory()}
 function tab(id){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===id));document.querySelectorAll(".panel").forEach(x=>x.classList.toggle("active",x.id===id))}
 function ocrPriceCandidates(text){
- const re=/(?:\d{1,3}(?:[, ]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d{2,})+)/g;
+ const re=/(?:0[.,]\d{2,}|\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d{2,})/g;
  return (String(text).match(re)||[]).map(raw=>raw.replace(/[ ,]/g,"").replace(",",".")).filter(v=>Number.isFinite(Number(v))&&Number(v)>0)
 }
 function yellowBoxScore(canvas,box){
@@ -483,6 +483,19 @@ async function readColorPriceTags(canvas){
  }
  return out;
 }
+async function readRedPriceTags(canvas){
+ const out=[];
+ for(const band of detectColorBands(canvas,"red")){
+  const crop=document.createElement("canvas"),cw=band.x1-band.x0,ch=band.y1-band.y0,scale=4;
+  crop.width=cw*scale;crop.height=ch*scale;
+  const cx=crop.getContext("2d");cx.imageSmoothingEnabled=false;
+  cx.drawImage(canvas,band.x0,band.y0,cw,ch,0,0,crop.width,crop.height);
+  const result=await Tesseract.recognize(crop,"eng",{tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789,."});
+  const nums=ocrPriceCandidates(String(result.data.text||""));
+  if(nums.length)out.push({value:nums[nums.length-1],confidence:Number(result.data.confidence||0),y:band.centerY});
+ }
+ return out;
+}
 function parseOCRResult(data,canvas){
  const lines=(data.lines||[]).map(line=>({text:String(line.text||"").trim(),confidence:Number(line.confidence||0),box:line.bbox||{x0:0,x1:0,y0:0,y1:0}})).filter(x=>x.text);
  const full=lines.map(x=>x.text).join("\n"),upper=full.toUpperCase();
@@ -508,6 +521,8 @@ async function readImage(){
   for(let i=0;i<variants.length;i++){$("ocrStatus").textContent="Reading "+variants[i].name+" · pass "+(i+1)+"/"+variants.length;const result=await Tesseract.recognize(variants[i].canvas,"eng",{logger:m=>{if(m.status==="recognizing text")$("ocrStatus").textContent=variants[i].name+" · "+Math.round(m.progress*100)+"%"}});const parsed=parseOCRResult(result.data,variants[i].canvas);lineCount=Math.max(lineCount,parsed.lines);Object.keys(parsed.assignments).forEach(k=>foundKeys.add(k))}
   $("ocrStatus").textContent="Isolating colored price tags · yellow targets / red stop / green live price…";
   const tags=await readColorPriceTags(variants[4].canvas);
+  const redTags=await readRedPriceTags(variants[3].canvas);
+  if(redTags.length)tags.red=redTags;
   if(tags.red.length&&!manualKeys.has("sl")){$("sl").value=tags.red.sort((a,b)=>b.confidence-a.confidence)[0].value;foundKeys.add("sl")}
   // Each TP field is filled only when its own label is vertically aligned with a colored price box.
   const assigned=new Set();
