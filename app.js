@@ -118,6 +118,7 @@ async function scan(){
    const stageDone=flags.every(Boolean);
    if(stageDone){stageIndex++;await put("sync:stageIndex",stageIndex);if(stageIndex>=STAGES.length){mode="daily";await put("sync:mode","daily")}}
    await put("gaps",state.gaps);
+   await refreshLiveDistances();
    state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
    render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
    if(stageDone)say("Stage "+stage.tf+" completed · "+(stageIndex<STAGES.length?"Next: "+STAGES[stageIndex].tf:"Initial archive complete. Next scans update the last 24 hours.")+(removed?" · "+removed+" levels removed":""));
@@ -151,6 +152,7 @@ async function scan(){
    };
    await Promise.all(Array.from({length:4},worker));
    await put("gaps",state.gaps);
+   await refreshLiveDistances();
    state.opportunities=state.gaps.filter(g=>g.status!=="FILLED").sort((a,b)=>b.rankScore-a.rankScore).slice(0,50);
    render();await put("lastScan",Date.now());$("lastScan").textContent=new Date().toLocaleTimeString();
    say("Daily update complete · "+added+" new levels · "+removed+" removed"+(errors?" · "+errors+" errors":"")+(stop?" · stopped":""));
@@ -195,6 +197,7 @@ async function specialScan(){
    done++;progress(done,TF.length,"SPECIAL · "+symbol+" · "+tf+" · "+done+"/"+TF.length);
   }
   await put("gaps",state.gaps);
+  await refreshLiveDistances();
   state.opportunities=state.gaps.filter(g=>g.status!=="FILLED"&&g.symbol===symbol).sort((a,b)=>b.rankScore-a.rankScore);
   $("searchFilter").value=symbol.replace(/USDT$/,"");$("directionFilter").value="ALL";$("tfFilter").value="ALL";
   tab("radar");render();
