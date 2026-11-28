@@ -412,7 +412,7 @@ function detectColorBands(canvas,kind){
   if(!xs.length)return null;
   const x0=Math.max(0,Math.min(...xs)-4)+xStart,x1=Math.min(w,Math.max(...xs)+5)+xStart;
   if(x1-x0<24)return null;
-  return {x0,y0:Math.max(0,y0-4),x1,y1:Math.min(h,y1+5),centerY:(y0+y1)/2};
+  return {x0,y0:Math.max(0,y0-1),x1,y1:Math.min(h,y1+2),centerY:(y0+y1)/2};
  }).filter(Boolean);
 }
 async function readColorPriceTags(canvas){
