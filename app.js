@@ -383,9 +383,21 @@ function renderGaps(){
 function renderHistory(){$("historyList").innerHTML=state.history.length?state.history.slice().reverse().map(h=>"<article class='gap-card'><b>"+esc(h.symbol)+" "+h.direction+" · "+esc(h.timeframe)+"</b><p>"+esc(h.entry)+" · "+h.tpCount+" targets · SL "+esc(h.sl)+"</p><small>"+new Date(h.createdAt).toLocaleString()+"</small></article>").join(""):"<div class='empty'>No generated scans saved yet.</div>"}
 function render(){renderRadar();renderGaps();renderHistory()}
 function tab(id){document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.tab===id));document.querySelectorAll(".panel").forEach(x=>x.classList.toggle("active",x.id===id))}
+function normalizeOCRPrice(raw){
+ let s=String(raw).replace(/\s/g,"");
+ if(s.includes(",")&&s.includes(".")){
+  if(s.lastIndexOf(",")>s.lastIndexOf("."))s=s.replace(/\./g,"").replace(",",".");
+  else s=s.replace(/,/g,"");
+ }else if(s.includes(",")){
+  const parts=s.split(",");
+  s=parts[0]+(/^0+$/.test(parts[0])||parts[1].length!==3?".":"")+parts[1];
+ }
+ const parts=s.split("."),whole=(parts[0]||"0").replace(/^0+(?=\d)/,"");
+ return parts.length>1?(whole||"0")+"."+parts.slice(1).join(""):(whole||"0");
+}
 function ocrPriceCandidates(text){
- const re=/(?:0[.,]\d{2,}|\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d{2,})/g;
- return (String(text).match(re)||[]).map(raw=>raw.replace(/[ ,]/g,"").replace(",",".")).filter(v=>Number.isFinite(Number(v))&&Number(v)>0)
+ const re=/(?:0+[.,]\d{2,}|\d{1,3}(?:[ ,]\d{3})+(?:[.,]\d+)?|\d+[.,]\d{2,})/g;
+ return (String(text).match(re)||[]).map(normalizeOCRPrice).filter(v=>Number.isFinite(Number(v))&&Number(v)>0)
 }
 function yellowBoxScore(canvas,box){
  if(!canvas||!box)return 0;
