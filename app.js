@@ -467,6 +467,23 @@ async function readColorPriceTags(canvas){
   if(m)labels.push({kind:"tp",label:Number(m[1]),box:w.box,confidence:w.confidence});
   if(/^SL$|^STOPLOSS?$/.test(token))labels.push({kind:"sl",box:w.box,confidence:w.confidence});
  }
+ // Yellow TP tags are filled rectangles with dark lettering, not yellow text.
+ // Detect each yellow rectangle first, then OCR its interior independently.
+ for(const band of detectColorBands(canvas,"yellow")){
+  const crop=document.createElement("canvas"),bw=band.x1-band.x0,bh=band.y1-band.y0,scale=4;
+  crop.width=bw*scale;crop.height=bh*scale;
+  const cx=crop.getContext("2d");cx.imageSmoothingEnabled=false;
+  cx.drawImage(canvas,band.x0,band.y0,bw,bh,0,0,crop.width,crop.height);
+  const tag=await Tesseract.recognize(crop,"eng",{tessedit_pageseg_mode:"7",preserve_interword_spaces:"1"});
+  const txt=String(tag.data.text||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const match=txt.match(/TP0?([1-5])/);
+  if(match){
+   const label=Number(match[1]),cy=band.centerY;
+   const labelBox={x0:band.x0,y0:band.y0,x1:Math.min(band.x1,band.x0+Math.max(36,bw*.38)),y1:band.y1};
+   if(!labels.some(x=>x.kind==="tp"&&x.label===label&&Math.abs(center(x.box)-cy)<Math.max(8,height(labelBox)*.5)))
+    labels.push({kind:"tp",label,box:labelBox,confidence:Number(tag.data.confidence||0)});
+  }
+ }
  const labelLines=result.data.lines||[];
  for(const line of labelLines){
   const box=line.bbox||{},txt=String(line.text||"").trim(),m=txt.toUpperCase().replace(/[^A-Z0-9]/g," ").match(/\\bTP\\s*0?([1-5])\\b/);
