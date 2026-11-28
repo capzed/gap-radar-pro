@@ -298,7 +298,7 @@ async function findTopLevels(){
    if(!analyses.has(symbol)){
     const levels=chosen.filter(g=>g.symbol===symbol),dir=levels[0].direction;
     try{
-     const parts=await Promise.all(["1h","15m","5m"].map(tf=>getAnalysis(symbol,tf,dir)));
+     const parts=await Promise.all(["1h","15m","5m"].map(tf=>getAnalysis(symbol,tf,"LONG")));
      analyses.set(symbol,{h1:parts[0],m15:parts[1],m5:parts[2]});
     }catch(e){errors++;console.warn("Top level analysis",symbol,e)}
    }
@@ -322,9 +322,8 @@ async function findTopLevels(){
  finally{$("topLevelsBtn").disabled=false;$("topLevelsBtn").textContent="✦ FIND TOP 50 · NEXT 30 MIN"}
 }
 function analyzeCandlesForDirection(a,dir){
- const sign=dir==="LONG"?1:-1;
- const score=50+(a.score-50)*sign;
- return {...a,score:Math.max(0,Math.min(100,Math.round(score)))};
+ const sign=dir==="LONG"?1:-1,score=50+(a.score-50)*sign;
+ return {...a,score:Math.max(0,Math.min(100,Math.round(score))),trend:sign===1?a.trend:(a.trend==="UP"?"DOWN":a.trend==="DOWN"?"UP":"FLAT"),channel:sign===1?a.channel:(a.channel==="BULL"?"BEAR":"BULL"),delta:+(a.delta*sign).toFixed(1),momentum:+(a.momentum*sign).toFixed(3)};
 }
 function renderTopLevels(){
  $("topLevelsRows").innerHTML=topCandidates.map((c,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(c.symbol)+"</td><td><span class='pill "+c.direction.toLowerCase()+"'>"+c.direction+"</span></td><td>"+esc(c.tf)+"</td><td>"+fmt(c.entry)+"</td><td class='score'>"+c.score+"/100</td><td>"+c.analysis.h1.score+" / "+c.analysis.m15.score+" / "+c.analysis.m5.score+"</td><td>"+esc(c.reasons.join(" · "))+"</td><td><button class='secondary preview-top' data-index='"+i+"'>PREVIEW</button></td></tr>").join("")||"<tr><td colspan='8' class='empty'>No levels could be analyzed.</td></tr>";
