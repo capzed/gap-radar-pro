@@ -1,5 +1,6 @@
 const MODEL = "gemini-2.5-flash";
 const ALLOWED_ORIGIN = "https://capzed.github.io";
+const requestBuckets = new Map();
 const cors = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -24,6 +25,14 @@ export default {
     if (origin !== ALLOWED_ORIGIN) return new Response("Forbidden origin", { status: 403 });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+    const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const now = Date.now();
+    const bucket = requestBuckets.get(clientIp) || { start: now, count: 0 };
+    if (now - bucket.start > 60_000) { bucket.start = now; bucket.count = 0; }
+    bucket.count++;
+    requestBuckets.set(clientIp, bucket);
+    if (bucket.count > 10) return reply({ error: "Rate limit reached (10 image analyses per minute). Please wait and retry." }, 429);
+    if (requestBuckets.size > 5000) requestBuckets.clear();
     if (!env.GEMINI_API_KEY) return reply({ error: "AI service is not configured: missing GEMINI_API_KEY secret" }, 503);
     try {
       const body = await request.json();
