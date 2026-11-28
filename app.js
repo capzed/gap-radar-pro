@@ -399,7 +399,7 @@ function yellowBoxScore(canvas,box){
 }
 function detectColorBands(canvas,kind){
  if(!canvas)return [];
- const ctx=canvas.getContext("2d",{willReadFrequently:true}),w=canvas.width,h=canvas.height,xStart=Math.floor(w*.90),rw=w-xStart;
+ const ctx=canvas.getContext("2d",{willReadFrequently:true}),w=canvas.width,h=canvas.height,xStart=Math.floor(w*.80),rw=w-xStart;
  const d=ctx.getImageData(xStart,0,rw,h).data,rows=[];
  const match=(r,g,b)=>kind==="yellow"?(r>170&&g>120&&b<130&&r>g*1.05&&g>b*1.35):kind==="red"?(r>150&&g<100&&b<120&&r>g*1.5):(g>85&&g>r*1.25&&g>b*1.08&&r<150);
  for(let y=0;y<h;y++){let count=0;for(let x=0;x<rw;x++){let i=(y*rw+x)*4;if(match(d[i],d[i+1],d[i+2]))count++}rows.push(count)}
@@ -469,20 +469,21 @@ function makeOCRVariants(file){
 async function readImage(){
  if(!sourceImage){say("Upload a chart first");return}if(!window.Tesseract){say("OCR unavailable — enter levels manually");return}
  $("readImage").disabled=true;$("ocrStatus").textContent="Enhancing chart and locating price labels…";
+ const manualKeys=new Set(["entry","tp1","tp2","tp3","tp4","tp5","sl","direction"].filter(k=>$(k).value.trim()));
  try{const variants=await makeOCRVariants(sourceImage),foundKeys=new Set();let lineCount=0;
   for(let i=0;i<variants.length;i++){$("ocrStatus").textContent="Reading "+variants[i].name+" · pass "+(i+1)+"/"+variants.length;const result=await Tesseract.recognize(variants[i].canvas,"eng",{logger:m=>{if(m.status==="recognizing text")$("ocrStatus").textContent=variants[i].name+" · "+Math.round(m.progress*100)+"%"}});const parsed=parseOCRResult(result.data,variants[i].canvas);lineCount=Math.max(lineCount,parsed.lines);Object.keys(parsed.assignments).forEach(k=>foundKeys.add(k))}
   $("ocrStatus").textContent="Isolating colored price tags · yellow targets / red stop / green live price…";
   const tags=await readColorPriceTags(variants[3].canvas);
   const direction=$("direction").value,entry=Number(cleanLevel($("entry").value));
-  if(tags.red.length&&!$("sl").value.trim()){$("sl").value=tags.red.sort((a,b)=>b.confidence-a.confidence)[0].value;foundKeys.add("sl")}
+  if(tags.red.length&&!manualKeys.has("sl")){$("sl").value=tags.red.sort((a,b)=>b.confidence-a.confidence)[0].value;foundKeys.add("sl")}
   let targets=tags.yellow.slice();
   if(Number.isFinite(entry)&&$("entry").value.trim())targets.sort((a,b)=>Math.abs(Number(a.value)-entry)-Math.abs(Number(b.value)-entry));
   else if(direction==="LONG")targets.sort((a,b)=>Number(a.value)-Number(b.value));
   else if(direction==="SHORT")targets.sort((a,b)=>Number(b.value)-Number(a.value));
   else targets.sort((a,b)=>b.y-a.y);
-  const unique=[];for(const t of targets)if(!unique.some(x=>x.value===t.value))unique.push(t);
-  let next=1;for(const t of unique){while(next<=5&&$("tp"+next).value.trim())next++;if(next>5)break;$("tp"+next).value=t.value;foundKeys.add("tp"+next);next++}
-  if(tags.green.length){const live=tags.green.sort((a,b)=>b.confidence-a.confidence)[0].value;if($("entry").value.trim()&&Number.isFinite(entry)&&Number(live)!==entry){$("direction").value=Number(live)>entry?"LONG":"SHORT";foundKeys.add("direction")}}
+  const unique=[];for(const t of targets)if(!unique.some(x=>x.value===t.value)&&![1,2,3,4,5].some(i=>manualKeys.has("tp"+i)&&$("tp"+i).value.trim()===t.value))unique.push(t);
+  let next=1;for(const t of unique){while(next<=5&&manualKeys.has("tp"+next))next++;if(next>5)break;$("tp"+next).value=t.value;foundKeys.add("tp"+next);next++}
+  if(tags.green.length){const live=tags.green.sort((a,b)=>b.confidence-a.confidence)[0].value;if($("entry").value.trim()&&Number.isFinite(entry)&&Number(live)!==entry&&!manualKeys.has("direction")){$("direction").value=Number(live)>entry?"LONG":"SHORT";foundKeys.add("direction")}}
   const labels=["entry","tp1","tp2","tp3","tp4","tp5","sl"].filter(k=>foundKeys.has(k));$("ocrStatus").textContent="Chart analysis complete · "+tags.yellow.length+" yellow target tags · "+tags.red.length+" red stop tag(s) · "+tags.green.length+" live price tag(s). Detected: "+labels.map(k=>k.toUpperCase()).join(", ")+". Verify values against the chart.";say(foundKeys.size?"OCR extracted "+foundKeys.size+" chart fields":"No reliable colored price tags found")
  }catch(e){$("ocrStatus").textContent="OCR failed: "+e.message+". Enter values manually."}finally{$("readImage").disabled=false}
 }
