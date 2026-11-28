@@ -279,7 +279,7 @@ function previewTopLevel(index){
  selectedTop=topCandidates[index];if(!selectedTop)return;
  const s=topSetupText(selectedTop,topRiskMode),el=$("topPreview");
  el.classList.remove("hidden");
- el.innerHTML="<div class='section-head'><div><h2>SETUP PREVIEW · "+esc(s.symbol)+" "+s.dir+"</h2><p>Entry uses the latest 5m close · targets and stop are calculated from entry.</p></div><div class='button-row'><button id='safeRisk' class='"+(topRiskMode==="safe"?"primary":"secondary")+"'>SL -1% / TP4 +2%</button><button id='wideRisk' class='"+(topRiskMode==="wide"?"primary":"secondary")+"'>SL -2% / TP4 +4%</button></div></div><pre class='top-setup-text'>"+esc(s.text)+"</pre><button id='copyTopSetup' class='primary full'>COPY SETUP</button>";
+ el.innerHTML="<div class='section-head'><div><h2>SETUP PREVIEW · "+esc(s.symbol)+" "+s.dir+"</h2><p>ENTRY is the exact saved level (reference price) · live 5m price is used only for direction and analysis.</p></div><div class='button-row'><button id='safeRisk' class='"+(topRiskMode==="safe"?"primary":"secondary")+"'>SL -1% / TP4 +2%</button><button id='wideRisk' class='"+(topRiskMode==="wide"?"primary":"secondary")+"'>SL -2% / TP4 +4%</button></div></div><pre class='top-setup-text'>"+esc(s.text)+"</pre><button id='copyTopSetup' class='primary full'>COPY SETUP</button>";
  $("safeRisk").addEventListener("click",()=>{topRiskMode="safe";previewTopLevel(topCandidates.indexOf(selectedTop))});
  $("wideRisk").addEventListener("click",()=>{topRiskMode="wide";previewTopLevel(topCandidates.indexOf(selectedTop))});
  $("copyTopSetup").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(s.text);say("Setup copied")}catch(e){say("Clipboard unavailable — select and copy the setup")}});
@@ -314,7 +314,7 @@ async function findTopLevels(){
    const levelScore=Number(g.technicalScore||0)*.2+Number(g.rankScore||0)*.15;
    const score=Math.max(0,Math.min(100,Math.round(multi*.65+tfScore*.15+levelScore*.2-Math.min(20,dist*8))));
    const reasons=[h1.trend,m15.channel,m5.rsi<35||m5.rsi>65?"RSI REVERSAL":"RSI "+m5.rsi,m5.delta>8?"BUY DELTA":m5.delta< -8?"SELL DELTA":"DELTA NEUTRAL",m5.volume>1.25?"VOLUME SPIKE":"VOLUME NORMAL",m5.momentum>0?"MOMENTUM +":"MOMENTUM -"];
-   return {...g,entry:price,direction:dir,score,analysis:{h1,m15,m5},reasons:reasons.slice(0,4)};
+   return {...g,entry:Number(g.fillLevel),livePrice:price,direction:dir,score,analysis:{h1,m15,m5},reasons:reasons.slice(0,4)};
   }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,50);
   renderTopLevels();$("topLevelsArea").classList.remove("hidden");
   say("Top scan complete · "+topCandidates.length+" levels ranked"+(errors?" · "+errors+" symbols unavailable":""));
