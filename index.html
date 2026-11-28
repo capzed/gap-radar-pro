@@ -20,6 +20,7 @@
     <button class="tab active" data-tab="radar">SCAN RADAR</button>
     <button class="tab" data-tab="gaps">SAVED LEVELS <em id="gapCount">0</em></button>
     <button class="tab" data-tab="studio">SETUP STUDIO</button>
+    <button class="tab" data-tab="manual">MANUEL</button>
     <button class="tab" data-tab="history">HISTORY</button>
   </nav>
   <main>
@@ -89,6 +90,30 @@
       </div>
     </section>
 
+    <section id="manual" class="panel">
+      <div class="section-head"><div><div class="eyebrow">MANUAL SETUP GENERATOR</div><h1>Manual</h1><p>Enter your exact trade levels. Empty TP fields are excluded from the generated setup.</p></div></div>
+      <div class="card" style="max-width:760px">
+        <h3>01 / ENTER TRADE LEVELS</h3>
+        <div class="form-grid">
+          <label>SYMBOL<input id="manualSymbol" placeholder="BTCUSDT" autocomplete="off"></label>
+          <label>DIRECTION<select id="manualDirection"><option value="">Select</option><option>LONG</option><option>SHORT</option></select></label>
+          <label>ENTRY<input id="manualEntry" inputmode="decimal" placeholder="61530.00"></label>
+          <label>STOP LOSS<input id="manualSl" inputmode="decimal" placeholder="61000.00"></label>
+          <label>TP1<input id="manualTp1" inputmode="decimal"></label>
+          <label>TP2<input id="manualTp2" inputmode="decimal"></label>
+          <label>TP3<input id="manualTp3" inputmode="decimal"></label>
+          <label>TP4<input id="manualTp4" inputmode="decimal"></label>
+          <label>TP5 <span class="micro">(OPTIONAL)</span><input id="manualTp5" inputmode="decimal" placeholder="Leave empty to exclude"></label>
+        </div>
+        <button id="manualGenerate" class="primary full">GENERATE SETUP</button>
+        <p id="manualValidation" class="micro">Required: symbol, direction, Entry, TP1, TP2 and SL. TP3–TP5 are optional, but must be entered in order.</p>
+      </div>
+      <div id="manualResult" class="result-area hidden" style="max-width:760px">
+        <div class="section-head"><div><h2>02 / READY-TO-COPY SETUP</h2><p>Only the TP values you entered are included.</p></div></div>
+        <div class="card"><pre id="manualSetupText"></pre><button id="manualCopy" class="secondary full">COPY SETUP</button></div>
+      </div>
+    </section>
+
     <section id="history" class="panel">
       <div class="section-head"><div><div class="eyebrow">DEVICE STORAGE</div><h1>Scan history</h1><p>Previously generated setups saved locally.</p></div><button id="clearHistory" class="ghost danger-text">CLEAR HISTORY</button></div>
       <div id="historyList" class="cards"></div>
@@ -97,5 +122,5 @@
   <footer><span>LeveL Radar PRO V1.0</span><span>LOCAL-FIRST · NO API KEYS · NO AUTO-TRADING</span></footer>
 </div>
 <div id="toast" class="toast"></div>
-<script src="./app.js?v=42"></script>
+<script src="./app.js?v=43"></script>
 </body></html>
