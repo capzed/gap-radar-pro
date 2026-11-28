@@ -503,7 +503,8 @@ function parseOCRResult(data,canvas){
  const direction=upper.match(/\b(LONG|SHORT)\b/);if(direction&&!$("direction").value)$("direction").value=direction[1];
  const assignments={};
  function choose(key,candidates){const valid=candidates.filter(x=>x.value&&x.confidence>=38).sort((a,b)=>b.score-a.score);if(valid.length&&!$(key).value.trim()){$(key).value=valid[0].value;assignments[key]=valid[0].confidence}}
- // TP fields are assigned only by readColorPriceTags after matching label and colored price by Y position.\n for(const [key,re] of [["sl",/\bSL\b|STOP\s*LOSS|STOPLOSS/i],["entry",/\bENTRY\b|OPEN\s*PRICE/i]]){
+ // TP fields are assigned only by readColorPriceTags after matching label and colored price by Y position.
+ for(const [key,re] of [["sl",/\bSL\b|STOP\s*LOSS|STOPLOSS/i],["entry",/\bENTRY\b|OPEN\s*PRICE/i]]){
   const found=[];lines.forEach((line,index)=>{if(re.test(line.text)){let nums=ocrPriceCandidates(line.text);if(!nums.length&&lines[index+1]&&Math.abs((lines[index+1].box.y0||0)-(line.box.y1||0))<100)nums=ocrPriceCandidates(lines[index+1].text);if(nums.length)found.push({value:nums[nums.length-1],confidence:line.confidence,score:line.confidence+25})}});
   choose(key,found);
  }
