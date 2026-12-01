@@ -315,10 +315,10 @@ async function findTopLevels(){
    const levelScore=Number(g.technicalScore||0)*.2+Number(g.rankScore||0)*.15;
    const score=Math.max(0,Math.min(100,Math.round(multi*.65+tfScore*.15+levelScore*.2-Math.min(20,dist*8))));
    const reasons=[h1.trend,m15.channel,m5.rsi<35||m5.rsi>65?"RSI REVERSAL":"RSI "+m5.rsi,m5.delta>8?"BUY DELTA":m5.delta< -8?"SELL DELTA":"DELTA NEUTRAL",m5.volume>1.25?"VOLUME SPIKE":"VOLUME NORMAL",m5.momentum>0?"MOMENTUM +":"MOMENTUM -"];
-   return {...g,entry:Number(g.fillLevel),livePrice:price,direction:dir,score,analysis:{h1,m15,m5},reasons:reasons.slice(0,4)};
-  }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,50);
+   return {...g,entry:Number(g.fillLevel),livePrice:price,direction:dir,distancePct:+dist.toFixed(4),score,analysis:{h1,m15,m5},reasons:reasons.slice(0,4)};
+  }).filter(Boolean).sort((a,b)=>a.distancePct-b.distancePct||b.score-a.score).slice(0,20);
   renderTopLevels();$("topLevelsArea").classList.remove("hidden");
-  say("Top scan complete · "+topCandidates.length+" levels ranked"+(errors?" · "+errors+" symbols unavailable":""));
+  say("Top scan complete · "+topCandidates.length+" nearest levels ranked"+(errors?" · "+errors+" symbols unavailable":""));
  }catch(e){say("Top scan failed: "+e.message)}
  finally{$("topLevelsBtn").disabled=false;$("topLevelsBtn").textContent="✦ FIND TOP 50 · NEXT 30 MIN"}
 }
@@ -327,7 +327,7 @@ function analyzeCandlesForDirection(a,dir){
  return {...a,score:Math.max(0,Math.min(100,Math.round(score))),trend:sign===1?a.trend:(a.trend==="UP"?"DOWN":a.trend==="DOWN"?"UP":"FLAT"),channel:sign===1?a.channel:(a.channel==="BULL"?"BEAR":"BULL"),delta:+(a.delta*sign).toFixed(1),momentum:+(a.momentum*sign).toFixed(3)};
 }
 function renderTopLevels(){
- $("topLevelsRows").innerHTML=topCandidates.map((c,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(c.symbol)+"</td><td><span class='pill "+c.direction.toLowerCase()+"'>"+c.direction+"</span></td><td>"+esc(c.tf)+"</td><td>"+fmt(c.entry)+"</td><td class='score'>"+c.score+"/100</td><td>"+c.analysis.h1.score+" / "+c.analysis.m15.score+" / "+c.analysis.m5.score+"</td><td>"+esc(c.reasons.join(" · "))+"</td><td><button class='secondary preview-top' data-index='"+i+"'>PREVIEW</button></td></tr>").join("")||"<tr><td colspan='8' class='empty'>No levels could be analyzed.</td></tr>";
+ $("topLevelsRows").innerHTML=topCandidates.map((c,i)=>"<tr><td class='symbol-cell'>"+(i+1)+" · "+esc(c.symbol)+"</td><td><span class='pill "+c.direction.toLowerCase()+"'>"+c.direction+"</span></td><td>"+esc(c.tf)+"</td><td>"+fmt(c.entry)+"</td><td>"+c.distancePct.toFixed(3)+"%</td><td class='score'>"+c.score+"/100</td><td>"+c.analysis.h1.score+" / "+c.analysis.m15.score+" / "+c.analysis.m5.score+"</td><td>"+esc(c.reasons.join(" · "))+"</td><td><button class='secondary preview-top' data-index='"+i+"'>PREVIEW</button></td></tr>").join("")||"<tr><td colspan='9' class='empty'>No levels could be analyzed.</td></tr>";
  $("topLevelsRows").querySelectorAll(".preview-top").forEach(b=>b.addEventListener("click",()=>previewTopLevel(+b.dataset.index)));
 }
 
