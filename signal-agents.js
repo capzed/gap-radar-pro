@@ -50,12 +50,14 @@ function makeSetup(c){
  const risk=Math.abs(c.entry-c.stop);if(!(risk>0))return "";
  const sign=c.direction==="LONG"?1:-1;
  const tps=[1,2,3,4].map(r=>c.entry+sign*risk*r);
- return c.symbol+" "+c.direction+" TRADE SETUP\n\nENTRY: "+fmt(c.entry)+"\n\n"+tps.map((v,i)=>"TP"+(i+1)+": "+fmt(v)).join("\n")+"\n\nSL: "+fmt(c.stop)+"\nRISK 1% OR LESS\n\nINVALIDATION CONDITION: "+c.invalidation+".";
+ return c.symbol+" "+c.direction+" TRADE SETUP\n\nENTRY: "+fmt(c.entry)+"\n\n"+tps.map((v,i)=>"TP"+(i+1)+" ("+(i+1)+"R): "+fmt(v)).join("\n")+"\n\nSL: "+fmt(c.stop)+"\nRISK 1% OR LESS\n\nINVALIDATION CONDITION: "+c.invalidation+".\n\nNOTE: TP levels are calculated R-multiple projections from Entry/SL, not independently detected chart targets. Agent verdict: "+c.verdict+".";
+
 }
 function card(c,i){
  const status=c.verdict==="APPROVED"?"<span class='pill long'>RESEARCH PASS</span>":c.verdict==="REJECTED"?"<span class='pill short'>REJECTED</span>":"<span class='pill'>WATCH</span>";
  const poly=c.polyvalent?c.polyvalent.notes.map(x=>"<li>"+esc(x)+"</li>").join(""):"";
- const setup=c.verdict==="APPROVED"?"<button class='primary full agent-view-setup' data-index='"+i+"'>VIEW SETUP / COPY</button>":"<p class='micro'>Setup locked until all review gates pass.</p>";
+ const canBuild=Number.isFinite(+c.entry)&&Number.isFinite(+c.stop)&&+c.entry>0&&+c.stop>0&&c.entry!==c.stop&&(c.direction==="LONG"||c.direction==="SHORT");
+ const setup=canBuild?"<button class='primary full agent-view-setup' data-index='"+i+"'>EXTRACT SETUP / COPY</button>":"<p class='micro'>Setup unavailable: valid Entry, direction and Stop are required.</p>";
  return `<article class="gap-card"><div class="gap-card-head"><div><b>${esc(c.symbol)}</b><div class="micro">${esc(c.source)} · ${esc(c.tf||"1h")} · ${esc(c.direction||"—")}</div></div>${status}</div><div class="gap-meta"><div><small>ENTRY / REFERENCE</small><strong>${fmt(c.entry)}</strong></div><div><small>STOP</small><strong>${fmt(c.stop)}</strong></div><div><small>POLYVALENT</small><strong>${c.polyvalent?.score??0}/100</strong></div></div><p><b>SCOUT:</b> ${esc(c.scout)}</p><p><b>ANALYST:</b> ${esc(c.analysis)}</p><p><b>POLYVALENT · MULTI-SCHOOL REVIEW:</b></p><ul class="micro">${poly}</ul><p class="micro">${esc(c.polyvalent?.context||"")}</p><p><b>INVALIDATION:</b> ${esc(c.invalidation)}</p><p><b>SKEPTIC:</b> ${esc(c.skeptic)}</p><p><b>RISK:</b> ${esc(c.risk)}</p>${c.position?'<p><b>MAX POSITION:</b> '+fmt(c.position)+' USDT</p>':''}${setup}<p class="micro">${esc(c.limitations||"")}</p></article>`;
 }
 function showSetup(c){
