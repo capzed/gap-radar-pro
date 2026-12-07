@@ -26,10 +26,10 @@
   <main>
 
 <section id="signal" class="panel">
- <div class="section-head"><div><div class="eyebrow">MULTI-AGENT MARKET REVIEW</div><h1>Signal desk</h1><p>Scout → Analyst → Skeptic → Risk. Agents may reject a setup; none can place orders.</p></div><button id="runAgents" class="primary">▶ RUN AGENTS</button></div>
+ <div class="section-head"><div><div class="eyebrow">MULTI-AGENT MARKET REVIEW</div><h1>Signal desk</h1><p>Scout → Analyst → Polyvalent → Skeptic → Risk. Agents may reject a setup; none can place orders.</p></div><button id="runAgents" class="primary">▶ RUN AGENTS</button></div>
  <div class="card" style="max-width:760px;margin-bottom:16px"><h3>RISK LIMITS · ACCOUNT LEVEL</h3><div class="form-grid"><label>ACCOUNT EQUITY (USDT)<input id="agentEquity" type="number" min="0" step="any" placeholder="e.g. 1000"></label><label>MAX RISK / TRADE (%)<input id="agentRisk" type="number" min="0.1" max="1" step="0.1" value="1"></label><label>MAX ACCOUNT LOSS / DAY (%)<input id="agentDaily" type="number" min="0.1" max="5" step="0.1" value="2"></label></div><p class="micro">Risk agent can only reduce or reject exposure. It never increases position size. No order execution.</p></div>
- <div class="stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px"><div class="stat"><small>SCOUT</small><b id="scoutStatus">IDLE</b><span>Volume · pairs · liquidity</span></div><div class="stat"><small>ANALYST</small><b id="analystStatus">IDLE</b><span>Evidence · invalidation</span></div><div class="stat"><small>SKEPTIC</small><b id="skepticStatus">IDLE</b><span>Red flags · rejection</span></div><div class="stat"><small>RISK</small><b id="riskStatus">IDLE</b><span>Size · stop · loss cap</span></div></div>
- <div id="agentSummary" class="card" style="margin-bottom:16px"><p>Run agents to rank active saved levels and scan the most liquid USDT perpetual markets for fresh setups.</p></div><div id="agentResults" class="cards"></div>
+ <div class="stats" style="grid-template-columns:repeat(5,1fr);margin-bottom:16px"><div class="stat"><small>SCOUT</small><b id="scoutStatus">IDLE</b><span>Volume · pairs · liquidity</span></div><div class="stat"><small>ANALYST</small><b id="analystStatus">IDLE</b><span>Evidence · invalidation</span></div><div class="stat"><small>POLYVALENT</small><b id="polyvalentStatus">IDLE</b><span>Multi-school confluence</span></div><div class="stat"><small>SKEPTIC</small><b id="skepticStatus">IDLE</b><span>Red flags · rejection</span></div><div class="stat"><small>RISK</small><b id="riskStatus">IDLE</b><span>Size · stop · loss cap</span></div></div>
+ <div id="agentSummary" class="card" style="margin-bottom:16px"><p>Run agents to rank active saved levels and scan the most liquid USDT perpetual markets for fresh setups.</p></div><div id="agentResults" class="cards"></div><section id="agentSetupArea" class="result-area hidden" style="max-width:760px;margin-top:16px"><div class="section-head"><div><h2>READY-TO-COPY SETUP</h2><p>Calculated from the reviewed entry and stop. Verify before use.</p></div></div><div class="card"><pre id="agentSetupText"></pre><div class="button-row"><button id="copyAgentSetup" class="primary full">COPY SETUP</button></div></div></section>
  <p class="note">Data limitations: public exchange data only. News/event catalysts, on-chain connected-wallet intelligence and verified order-flow delta are not available in this browser-only build; they are marked unavailable, never guessed. Liquidity is estimated from public order-book depth and 24h quote volume. Signals are research candidates, not financial advice.</p>
 </section>
 \n    <section id="radar" class="panel active">
@@ -133,5 +133,5 @@
   <footer><span>LeveL Radar PRO V1.0</span><span>LOCAL-FIRST · NO API KEYS · NO AUTO-TRADING</span></footer>
 </div>
 <div id="toast" class="toast"></div>
-<script src="./app.js?v=46"></script><script src="./signal-agents.js?v=2"></script>
+<script src="./app.js?v=47"></script><script src="./signal-agents.js?v=3"></script>
 </body></html>
