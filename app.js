@@ -222,18 +222,18 @@ async function saveDatabase(){
  try{
   await put("gaps",state.gaps);await put("history",state.history);
   const records=(await readAllRecords()).filter(r=>r.key!=="databaseBackup");
-  const backup={format:"GAP_RADAR_PRO_DATABASE",version:1,savedAt:new Date().toISOString(),records};
+  const backup={format:"LEVEL_RADAR_PRO_DATABASE",version:1,savedAt:new Date().toISOString(),records};
   await put("databaseBackup",backup);
   await put("lastSaved",Date.now());
   const blob=new Blob([JSON.stringify(backup)],{type:"application/json"});
   const url=URL.createObjectURL(blob),a=document.createElement("a");
-  a.href=url;a.download="gap-radar-pro-database-backup.json";a.click();
+  a.href=url;a.download="level-radar-pro-database-backup.json";a.click();
   setTimeout(()=>URL.revokeObjectURL(url),3000);
   $("connection").innerHTML="<i></i> DATABASE SAVED";
   say("Database saved · "+state.gaps.length+" levels · scan progress secured · backup downloaded");
  }finally{$("saveDatabase").disabled=false;$("saveDatabase").textContent="SAVE";if(running===false&&stop){$("scanBtn").textContent="▶ SCAN"}}
 }
-function exportLevelsBackup(){const backup={format:"GAP_RADAR_PRO_LEVELS",version:1,exportedAt:new Date().toISOString(),levels:state.gaps};const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="gap-radar-levels-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);say("Backup exported · "+state.gaps.length+" levels")}
+function exportLevelsBackup(){const backup={format:"LEVEL_RADAR_PRO_LEVELS",version:1,exportedAt:new Date().toISOString(),levels:state.gaps};const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="level-radar-levels-backup.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);say("Backup exported · "+state.gaps.length+" levels")}
 async function importLevelsBackup(file){const raw=await file.text();let data;try{data=JSON.parse(raw)}catch(_){throw Error("Invalid JSON file")}const incoming=Array.isArray(data)?data:(data&&Array.isArray(data.levels)?data.levels:null);if(!incoming)throw Error("No levels array found in this backup");const valid=incoming.filter(g=>g&&typeof g==="object"&&typeof g.id==="string"&&typeof g.symbol==="string"&&TF.includes(g.tf)&&["LONG","SHORT"].includes(g.direction)&&Number.isFinite(Number(g.low))&&Number.isFinite(Number(g.high))&&Number.isFinite(Number(g.fillLevel))&&Number.isFinite(Number(g.createdAt)));if(!valid.length)throw Error("No valid LeveL Radar levels found");const merged=new Map(state.gaps.filter(g=>g&&g.id).map(g=>[g.id,g]));let added=0,updated=0;for(const item of valid){const old=merged.has(item.id);merged.set(item.id,{...item,low:Number(item.low),high:Number(item.high),fillLevel:Number(item.fillLevel),createdAt:Number(item.createdAt),status:item.status||"ACTIVE"});if(old)updated++;else added++}state.gaps=Array.from(merged.values());await put("gaps",state.gaps);render();say("Import complete · "+added+" added · "+updated+" updated · "+state.gaps.length+" total levels")}
 async function getRecentMarker(symbol,tf){const t=await get("recent:"+symbol+":"+tf);return !!t&&Date.now()-t<60*60*1000}
 
