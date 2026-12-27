@@ -1,0 +1,28 @@
+name: Validate Level Radar Pro
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check signal-agents.js
+          node --check confluence.js
+      - name: Check PWA assets
+        run: |
+          test -f index.html
+          test -f styles.css
+          test -f manifest.webmanifest
+          test -f sw.js
+          grep -q 'confluence.js' index.html
+          grep -q 'confluence.js' sw.js
