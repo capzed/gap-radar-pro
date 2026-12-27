@@ -21,7 +21,7 @@ Open the published HTTPS URL in Chrome, open the browser menu, and choose Instal
 - Heuristic technical and proximity scores; these are not calibrated probabilities.
 - Setup Studio with optional Tesseract OCR; verify all extracted fields manually.
 - Signal text supports 2–5 take-profit levels and a required stop loss.
-- PNG export at 1536 × 933, local history, and JSON gap export.
+- PNG export at 1536 × 933, local history, and JSON level export.
 
 ## Important limitations
 - Full-history backfill can require a very large number of API requests, especially on 1m. Keep the app open; Android may suspend the browser, network interruptions and Binance rate limits can pause a scan. Run SIGNAL again to continue building the local archive.
@@ -34,3 +34,12 @@ Open the published HTTPS URL in Chrome, open the browser menu, and choose Instal
 
 
 <!-- GitHub Pages rebuild trigger: 2026-11-27 -->
+
+
+## Confluence module
+- Manual scan of the Top 10 from the same Binance USDⓈ-M Futures Top 50 market universe; BTC and ETH are forced into the selected ten when absent.
+- Reads the existing local IndexedDB Saved Levels archive; no destructive migration or database reset.
+- Uses 1w, 1d, 4h, 1h, 15m and 5m closed candles.
+- Prioritizes BTC+ETH, then BTC+other assets, ETH+other assets, then remaining pairs (up to 45 asset pairs).
+- Shows N1–N4 ATR-normalized proximity, same-TF/cross-TF/partial/divergent scenarios, and an estimated shared retest window when computable.
+- Technical confluence score is a heuristic. Historical probability is explicitly unavailable until a validated outcome dataset exists.
