@@ -18,7 +18,7 @@
   </header>
   <nav class="tabs">
     <button class="tab active" data-tab="radar">SCAN RADAR</button><button class="tab" data-tab="signal">SIGNAL <em>5</em></button>
-    <button class="tab" data-tab="gaps">SAVED LEVELS <em id="gapCount">0</em></button>
+    <button class="tab" data-tab="gaps">SAVED LEVELS <em id="gapCount">0</em></button><button class="tab" data-tab="confluence">CONFLUENCE</button>
     <button class="tab" data-tab="studio">SETUP STUDIO</button>
     <button class="tab" data-tab="manual">MANUEL</button>
     <button class="tab" data-tab="history">HISTORY</button>
@@ -125,6 +125,20 @@
       </div>
     </section>
 
+    <section id="confluence" class="panel">
+      <div class="section-head"><div><div class="eyebrow">MULTI-TIMEFRAME SYNCHRONIZATION</div><h1>Confluence Radar</h1><p>Top 10 from the main scanner universe · BTC and ETH prioritized · manual scan only.</p></div><button id="confluenceScan" class="primary">▶ SCAN CONFLUENCE</button></div>
+      <div class="conf-banner"><div><b>BTC + ETH SYNCHRONIZATION</b><small>Same-timeframe · Cross-timeframe · Shared estimated retest window</small></div><div class="conf-btc">₿ <span>+</span> Ξ</div></div>
+      <div class="conf-stats"><div class="stat"><small>SELECTED ASSETS</small><b id="confTop10">10</b><span>Top 10 · BTC / ETH included</span></div><div class="stat"><small>PAIR COMBINATIONS</small><b id="confPairCount">45</b><span>Maximum pairs</span></div><div class="stat"><small>LEVEL PAIR CANDIDATES</small><b id="confCandidateCount">—</b><span>From local active archive</span></div></div>
+      <p class="note" id="confluenceTop10List">Top 10 will appear after scan.</p>
+      <div class="conf-tabs"><button class="conf-subtab active" data-sub="overview">OVERVIEW</button><button class="conf-subtab" data-sub="btceth">BTC &amp; ETH</button><button class="conf-subtab" data-sub="nearest">NEAREST</button><button class="conf-subtab" data-sub="history">HISTORY</button></div>
+      <div id="confluenceStatus" class="note">Ready · Run the main scanner first to populate Saved Levels, then scan Confluence.</div>
+      <div id="conf-overview" class="conf-subview active"><div id="confluenceResults" class="conf-cards"><div class="empty">No Confluence scan yet.</div></div></div>
+      <div id="conf-btceth" class="conf-subview"><div id="confluenceBtcEth" class="conf-cards"><div class="empty">Run Confluence to evaluate BTC + ETH.</div></div></div>
+      <div id="conf-nearest" class="conf-subview"><div id="confluenceNearest" class="conf-cards"><div class="empty">Run Confluence to rank the nearest pair levels.</div></div></div>
+      <div id="conf-history" class="conf-subview"><div id="confluenceHistory" class="conf-history-list"></div></div>
+      <p class="note">Technical score is a heuristic (0–100), not a measured probability. ETA uses recent average candle range and is an estimate, not a forecast. Historical probability is NOT ENOUGH DATA until outcomes are collected and the model is validated. Only closed candles are used.</p>
+    </section>
+
     <section id="history" class="panel">
       <div class="section-head"><div><div class="eyebrow">DEVICE STORAGE</div><h1>Scan history</h1><p>Previously generated setups saved locally.</p></div><button id="clearHistory" class="ghost danger-text">CLEAR HISTORY</button></div>
       <div id="historyList" class="cards"></div>
@@ -133,5 +147,5 @@
   <footer><span>LeveL Radar PRO V1.0</span><span>LOCAL-FIRST · NO API KEYS · NO AUTO-TRADING</span></footer>
 </div>
 <div id="toast" class="toast"></div>
-<script src="./app.js?v=50"></script><script src="./signal-agents.js?v=6"></script>
+<script src="./app.js?v=51"></script><script src="./signal-agents.js?v=6"></script><script src="./confluence.js?v=1"></script>
 </body></html>
