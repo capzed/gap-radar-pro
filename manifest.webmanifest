@@ -5,7 +5,7 @@
   "display": "standalone",
   "background_color": "#070d1b",
   "theme_color": "#080f20",
-  "description": "Local-first crypto futures gap scanner and setup studio.",
+  "description": "Local-first crypto futures level scanner and setup studio.",
   "icons": [
     {
       "src": "./icon.svg",
