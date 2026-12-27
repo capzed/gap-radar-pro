@@ -16,3 +16,13 @@
 .conf-level-values small{display:block;color:var(--muted);font-size:8px;letter-spacing:.6px;margin:0 0 4px}
 .conf-level-values strong{display:block;color:#e7f1ff;font-size:12px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .conf-asset>small{display:block;color:var(--muted);font-size:9px;margin-top:5px}
+
+/* Confluence per-level metrics */
+.conf-asset-title{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:9px}
+.conf-asset-title b{font-size:12px}
+.conf-asset-title span{font-size:9px;font-weight:900;color:#8fc9bd;white-space:nowrap}
+.conf-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0}
+.conf-metrics>div{background:#14243a;border:1px solid #263c55;border-radius:6px;padding:8px;min-width:0}
+.conf-metrics small{display:block;color:var(--muted);font-size:8px;letter-spacing:.5px}
+.conf-metrics strong{display:block;color:#eaf4ff;font-size:12px;margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:420px){.conf-assets{grid-template-columns:1fr}.conf-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
